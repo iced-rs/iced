@@ -40,6 +40,9 @@ sysinfo.optional = true
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 arboard.workspace = true
 
+[target.'cfg(any(unix, windows, target_os = "redox", target_os = "wasi", target_os = "hermit"))'.dependencies]
+url.workspace = true
+
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 web-sys.workspace = true
 web-sys.features = ["Document", "Window", "HtmlCanvasElement"]

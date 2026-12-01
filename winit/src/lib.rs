@@ -461,7 +461,7 @@ where
                         return;
                     }
 
-                    let paths = match value.try_as_file_paths() {
+                    let paths = match try_as_file_paths(value.as_ref()) {
                         Ok(paths) => paths,
                         Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => {
                             let _ = event_loop.fetch_data_transfer(id, &TypeHint::UriList);
@@ -2092,4 +2092,39 @@ fn run_clipboard<Message: Send>(
             });
         });
     }
+}
+
+#[cfg(any(
+    unix,
+    windows,
+    target_os = "redox",
+    target_os = "wasi",
+    target_os = "hermit"
+))]
+fn try_as_file_paths(
+    data: &dyn winit::data_transfer::TypedData,
+) -> std::io::Result<Vec<std::path::PathBuf>> {
+    data.try_as_uris().and_then(|uris| {
+        uris.into_iter()
+            .map(|uri| {
+                url::Url::parse(&uri)
+                    .map_err(|error| std::io::Error::new(std::io::ErrorKind::InvalidData, error))?
+                    .to_file_path()
+                    .map_err(|()| std::io::ErrorKind::InvalidData.into())
+            })
+            .collect()
+    })
+}
+
+#[cfg(not(any(
+    unix,
+    windows,
+    target_os = "redox",
+    target_os = "wasi",
+    target_os = "hermit"
+)))]
+fn try_as_file_paths(
+    _data: &dyn winit::data_transfer::TypedData,
+) -> std::io::Result<Vec<std::path::PathBuf>> {
+    Err(std::io::ErrorKind::Unsupported.into())
 }
