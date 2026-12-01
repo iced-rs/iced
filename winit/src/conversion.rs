@@ -290,7 +290,6 @@ pub fn window_event(
             Ime::Commit(content) => input_method::Event::Commit(content),
             Ime::Disabled => input_method::Event::Closed,
             Ime::DeleteSurrounding { .. } => return None,
-            _ => return None,
         })),
         WindowEvent::Focused(focused) => Some(Event::Window(if focused {
             window::Event::Focused
