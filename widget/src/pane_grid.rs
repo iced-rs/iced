@@ -936,16 +936,6 @@ where
     layout: Layout,
 }
 
-impl<'a, 'b, Message, T, W, Theme, Renderer> PickedPane<'a, 'b, Message, T, W, Theme, Renderer>
-where
-    Theme: container::Catalog,
-{
-    fn bounds(&self) -> Rectangle {
-        // TODO: Mouse translation
-        Rectangle::new(self.origin, self.layout.bounds().size())
-    }
-}
-
 impl<'a, 'b, Message, T, W, Theme, Renderer> core::Overlay<Message, Theme, Renderer>
     for PickedPane<'a, 'b, Message, T, W, Theme, Renderer>
 where
@@ -969,7 +959,7 @@ where
             Vector::ZERO
         };
 
-        renderer.with_layer(self.bounds(), |renderer| {
+        renderer.with_layer(self.layout.bounds() + translation, |renderer| {
             renderer.with_translation(translation, |renderer| {
                 self.content.draw(
                     self.tree,
