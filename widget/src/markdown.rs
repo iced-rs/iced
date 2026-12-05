@@ -2140,7 +2140,7 @@ where
     /// The [`Theme`] used for styling the Markdown elements.
     fn theme(&self) -> &Theme;
 
-    /// The [`text::Highlighter`] used for highligthing [`Code`] regions.
+    /// The [`text::Highlighter`] used for highlighting [`Code`] regions.
     fn highlighter(&self) -> &dyn text::Highlighter<Code, Theme>;
 
     /// Produces a message when a link is clicked with the given [`Uri`].

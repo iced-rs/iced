@@ -787,7 +787,7 @@ pub enum Binding<Message> {
     Cut,
     /// Paste the clipboard contents in the [`Editor`].
     Paste,
-    /// Undo the last change peformed in the [`Editor`].
+    /// Undo the last change performed in the [`Editor`].
     Undo,
     /// Redo the last change undone in the [`Editor`].
     Redo,

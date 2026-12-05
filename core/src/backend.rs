@@ -14,7 +14,7 @@ pub enum Backend {
     Best,
     /// Hardware accelerated graphics backend with the given [`Api`].
     Hardware(Api),
-    /// Sofware graphics backend; quite slower than hardware-based backends, but more compatible.
+    /// Software graphics backend; quite slower than hardware-based backends, but more compatible.
     Software,
     /// A custom rendering backend with the given name.
     Custom(String),
