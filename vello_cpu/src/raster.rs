@@ -131,10 +131,6 @@ impl Cache {
                 }
             };
 
-            if image.width() == 0 || image.height() == 0 {
-                return Err(raster::Error::Empty);
-            }
-
             let mut buffer = vello_cpu::Pixmap::new(image.width() as u16, image.height() as u16);
 
             for (i, pixel) in image.pixels().enumerate() {
