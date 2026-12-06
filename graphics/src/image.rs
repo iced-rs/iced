@@ -168,3 +168,17 @@ fn to_error(error: ::image::ImageError) -> image::Error {
         error => image::Error::Invalid(Arc::new(error)),
     }
 }
+
+#[cfg(all(test, feature = "image"))]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn load_rejects_empty_rgba() {
+        for (width, height) in [(0, 0), (0, 4), (4, 0)] {
+            let handle = image::Handle::from_rgba(width, height, Vec::<u8>::new());
+
+            assert!(matches!(load(&handle), Err(image::Error::Empty)));
+        }
+    }
+}
