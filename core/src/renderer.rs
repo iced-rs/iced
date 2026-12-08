@@ -1,12 +1,15 @@
 //! Write your own renderer.
 #[cfg(debug_assertions)]
 mod null;
+pub mod operation;
 
 use crate::image;
 use crate::text;
 use crate::{
     Background, Border, Color, Font, Pixels, Rectangle, Shadow, Size, Transformation, Vector,
 };
+
+pub use operation::Operation;
 
 /// Whether anti-aliasing should be avoided by snapping primitive coordinates to the
 /// pixel grid.
@@ -94,6 +97,21 @@ pub trait Renderer: 'static {
     ///
     /// By default, it does nothing.
     fn tick(&mut self) {}
+
+    /// Perform some action over a renderer.
+    ///
+    /// You will need to implement this if you are creating [`Operation`](operation::Operation)s for your renderer.
+    ///
+    /// In most cases, you can simply do `operate(self)`. However, fallback-style renderers should
+    /// use `renderer_id` if an operation targets itself rather than its inner renderers.
+    ///
+    /// By default, it does nothing.
+    fn operate(
+        &mut self,
+        _renderer_id: std::any::TypeId,
+        _operate: impl FnOnce(&mut dyn std::any::Any),
+    ) {
+    }
 }
 
 /// A polygon with four sides.
