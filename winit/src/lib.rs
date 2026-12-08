@@ -1767,6 +1767,19 @@ fn run_action<'a, P, C>(
             #[cfg(target_arch = "wasm32")]
             backend::Action::Configure(_, _) => {}
         },
+        Action::Renderer(action) => {
+            use crate::runtime::renderer;
+
+            match action {
+                renderer::Action::Operation(operation) => {
+                    for (window_id, window) in window_manager.iter_mut() {
+                        window
+                            .renderer
+                            .operate(operation.id(), |any| operation.perform(window_id, any));
+                    }
+                }
+            }
+        }
         Action::Event { window, event } => {
             events.push((window, event));
         }
