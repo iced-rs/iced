@@ -95,7 +95,7 @@ where
         renderer_id: std::any::TypeId,
         operate: impl FnOnce(&mut dyn std::any::Any),
     ) {
-        delegate!(self, renderer, renderer.operate(renderer_id, operate))
+        delegate!(self, renderer, renderer.operate(renderer_id, operate));
     }
 }
 

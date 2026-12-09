@@ -34,7 +34,7 @@ impl fmt::Debug for BoxOperation {
 impl BoxOperation {
     /// Perform the operation.
     pub fn perform(&self, window_id: window::Id, renderer: &mut dyn Any) {
-        self.0.perform(window_id, renderer)
+        self.0.perform(window_id, renderer);
     }
 
     /// The type the operation accesses.
