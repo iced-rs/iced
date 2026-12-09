@@ -370,7 +370,7 @@ impl<T> Iterator for IntoIter<T> {
 }
 
 /// Proof that a message has been received.
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct Receipt(Rc<()>);
 
 impl Receipt {

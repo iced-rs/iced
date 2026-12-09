@@ -23,7 +23,12 @@ impl<'a> Component<'a, Message> for WithTooltip {
     type State = ();
     type Event = Event;
 
-    fn update(&self, _state: &mut (), event: Event, _renderer: &Renderer) -> Option<Message> {
+    fn update(
+        &self,
+        _state: &mut (),
+        event: Event,
+        _renderer: &Renderer,
+    ) -> impl IntoIterator<Item = Message> {
         (event == Self::Event::Pressed).then_some(Message::Pressed)
     }
 
