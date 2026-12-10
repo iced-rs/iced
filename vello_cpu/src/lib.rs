@@ -29,6 +29,8 @@ use crate::graphics::mesh;
 use crate::graphics::text::{Editor, Paragraph};
 use crate::graphics::{Shell, Text, Viewport};
 
+use vello_cpu::kurbo;
+
 use std::collections::VecDeque;
 use std::num::NonZeroU32;
 
@@ -70,9 +72,9 @@ impl Renderer {
         viewport: &Viewport,
         background_color: Color,
     ) {
-        use vello_cpu::kurbo::Shape;
+        use kurbo::Shape;
 
-        let scale = vello_cpu::kurbo::Affine::scale(f64::from(viewport.scale_factor()));
+        let scale = kurbo::Affine::scale(f64::from(viewport.scale_factor()));
 
         renderer.set_transform(scale);
         renderer.set_paint(into_color(background_color));
@@ -109,9 +111,7 @@ impl Renderer {
 
                     if quad.border.width > 0.0 && quad.border.color.a > 0.0 {
                         renderer.set_paint(into_color(quad.border.color));
-                        renderer.set_stroke(vello_cpu::kurbo::Stroke::new(f64::from(
-                            quad.border.width,
-                        )));
+                        renderer.set_stroke(kurbo::Stroke::new(f64::from(quad.border.width)));
 
                         renderer
                             .stroke_rect(&into_rect(quad.bounds.shrink(quad.border.width / 2.0)));
@@ -121,9 +121,7 @@ impl Renderer {
 
                     if quad.border.width > 0.0 && quad.border.color.a > 0.0 {
                         renderer.set_paint(into_color(quad.border.color));
-                        renderer.set_stroke(vello_cpu::kurbo::Stroke::new(f64::from(
-                            quad.border.width,
-                        )));
+                        renderer.set_stroke(kurbo::Stroke::new(f64::from(quad.border.width)));
 
                         let border_rect = into_rounded_rect(
                             quad.bounds.shrink(quad.border.width / 2.0),
@@ -139,8 +137,6 @@ impl Renderer {
 
             #[cfg(feature = "geometry")]
             for group in &layer.primitives {
-                use vello_cpu::kurbo;
-
                 let Some(clip_bounds) = group.clip_bounds().intersection(&layer.bounds) else {
                     continue;
                 };
@@ -285,16 +281,12 @@ impl Renderer {
                             ellipsis,
                             clip_bounds,
                         } => {
-                            let scale = Transformation::scale(viewport.scale_factor());
-                            let transformation = scale * item.transformation();
+                            let transformation = Transformation::scale(viewport.scale_factor())
+                                * item.transformation();
 
-                            let Some(clip_bounds) = (*clip_bounds * transformation)
-                                .intersection(&(layer.bounds * scale))
-                            else {
-                                continue;
-                            };
-
-                            renderer.push_clip_path(&into_rect(clip_bounds).to_path(ACCURACY));
+                            renderer.push_clip_path(
+                                &into_rect(*clip_bounds * transformation).to_path(ACCURACY),
+                            );
 
                             self.text.draw_cached(
                                 content,
@@ -322,16 +314,12 @@ impl Renderer {
                                 continue;
                             };
 
-                            let scale = Transformation::scale(viewport.scale_factor());
-                            let transformation = scale * *transformation;
+                            let transformation =
+                                Transformation::scale(viewport.scale_factor()) * *transformation;
 
-                            let Some(clip_bounds) = (raw.clip_bounds * transformation)
-                                .intersection(&(layer.bounds * scale))
-                            else {
-                                continue;
-                            };
-
-                            renderer.push_clip_path(&into_rect(clip_bounds).to_path(ACCURACY));
+                            renderer.push_clip_path(
+                                &into_rect(raw.clip_bounds * transformation).to_path(ACCURACY),
+                            );
 
                             self.text.draw_raw(
                                 &buffer,
@@ -415,8 +403,8 @@ fn into_gradient(
     }
 }
 
-fn into_rect(rectangle: Rectangle) -> vello_cpu::kurbo::Rect {
-    vello_cpu::kurbo::Rect {
+fn into_rect(rectangle: Rectangle) -> kurbo::Rect {
+    kurbo::Rect {
         x0: f64::from(rectangle.x),
         y0: f64::from(rectangle.y),
         x1: f64::from(rectangle.x + rectangle.width),
@@ -424,16 +412,16 @@ fn into_rect(rectangle: Rectangle) -> vello_cpu::kurbo::Rect {
     }
 }
 
-fn into_point(point: Point) -> vello_cpu::kurbo::Point {
-    vello_cpu::kurbo::Point::new(f64::from(point.x), f64::from(point.y))
+fn into_point(point: Point) -> kurbo::Point {
+    kurbo::Point::new(f64::from(point.x), f64::from(point.y))
 }
 
-fn into_vec2(vector: Vector) -> vello_cpu::kurbo::Vec2 {
-    vello_cpu::kurbo::Vec2::new(f64::from(vector.x), f64::from(vector.y))
+fn into_vec2(vector: Vector) -> kurbo::Vec2 {
+    kurbo::Vec2::new(f64::from(vector.x), f64::from(vector.y))
 }
 
-fn into_rounded_rect(rectangle: Rectangle, radius: border::Radius) -> vello_cpu::kurbo::BezPath {
-    use vello_cpu::kurbo::Shape;
+fn into_rounded_rect(rectangle: Rectangle, radius: border::Radius) -> kurbo::BezPath {
+    use kurbo::Shape;
 
     into_rect(rectangle)
         .to_rounded_rect((
@@ -864,7 +852,7 @@ fn draw_to_buffer(
     buffer: &mut [u8],
     damage: &[softbuffer::Rect],
 ) {
-    use vello_cpu::kurbo::Shape;
+    use kurbo::Shape;
 
     if damage.is_empty() {
         return;
@@ -888,11 +876,11 @@ fn draw_to_buffer(
         }
     }
 
-    let mut clip = vello_cpu::kurbo::BezPath::new();
+    let mut clip = kurbo::BezPath::new();
 
     for region in damage {
         clip.extend(
-            vello_cpu::kurbo::Rect {
+            kurbo::Rect {
                 x0: f64::from(region.x),
                 y0: f64::from(region.y),
                 x1: f64::from(region.x + u32::from(region.width)),
@@ -904,7 +892,7 @@ fn draw_to_buffer(
 
     vello.push_clip_path(&clip);
 
-    let scale = vello_cpu::kurbo::Affine::scale(f64::from(viewport.scale_factor()));
+    let scale = kurbo::Affine::scale(f64::from(viewport.scale_factor()));
     vello.set_transform(scale);
 
     renderer.draw(vello, viewport, background_color);
