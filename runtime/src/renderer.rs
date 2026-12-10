@@ -43,12 +43,12 @@ impl BoxOperation {
     }
 }
 
-fn erase<O: Operation>(action: O, sender: Sender<O::Output>) -> BoxOperation {
-    BoxOperation(Box::new(BlackBox { action, sender }))
+fn erase<O: Operation>(operation: O, sender: Sender<O::Output>) -> BoxOperation {
+    BoxOperation(Box::new(BlackBox { operation, sender }))
 }
 
 struct BlackBox<O: Operation> {
-    action: O,
+    operation: O,
     sender: Sender<O::Output>,
 }
 
@@ -56,7 +56,7 @@ impl<O: Operation> Erased for BlackBox<O> {
     fn perform(&self, window_id: window::Id, renderer: &mut dyn Any) {
         if let Some(output) = renderer
             .downcast_mut::<O::Renderer>()
-            .and_then(|renderer| self.action.perform(window_id, renderer))
+            .and_then(|renderer| self.operation.perform(window_id, renderer))
         {
             let _ = self.sender.clone().try_send(output);
         };
