@@ -7,7 +7,7 @@ use crate::core::shell;
 use crate::core::time::Instant;
 use crate::core::widget;
 use crate::core::window;
-use crate::core::{Bytes, Point, Size, Widget};
+use crate::core::{Backend, Bytes, Point, Size, Widget};
 use crate::instruction;
 use crate::program;
 use crate::program::Program;
@@ -101,7 +101,7 @@ impl<P: Program + 'static> Emulator<P> {
         let renderer = executor
             .block_on(P::Renderer::new(
                 renderer::Settings::from(&settings),
-                backend.as_deref(),
+                &backend.map(Backend::Custom).unwrap_or(Backend::Best),
             ))
             .expect("Create emulator renderer");
 

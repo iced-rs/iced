@@ -4,7 +4,7 @@ use criterion::{Bencher, Criterion, criterion_group, criterion_main};
 use iced::border;
 use iced::mouse;
 use iced::widget::{canvas, center_y, column, container, row, scrollable, space, text};
-use iced::{Center, Color, Fill, Length, Never, Point, Rectangle, Size, Theme, Widget};
+use iced::{Backend, Center, Color, Fill, Length, Never, Point, Rectangle, Size, Theme, Widget};
 use iced_renderer::Renderer;
 use iced_renderer::core::renderer::{self, Headless as _};
 use iced_runtime::UserInterface;
@@ -21,7 +21,7 @@ const SCALE: f32 = 2.0;
 pub fn benchmark(c: &mut Criterion) {
     let mut renderer = executor::block_on(Renderer::new(
         renderer::Settings::default(),
-        Some("software"),
+        &Backend::Software,
     ))
     .expect("software renderer must be available");
 

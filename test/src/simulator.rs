@@ -9,7 +9,7 @@ use crate::core::theme;
 use crate::core::time;
 use crate::core::widget;
 use crate::core::window;
-use crate::core::{Event, Point, Settings, Size, SmolStr, Widget};
+use crate::core::{Backend, Event, Point, Settings, Size, SmolStr, Widget};
 use crate::renderer;
 use crate::runtime::UserInterface;
 use crate::runtime::user_interface;
@@ -73,7 +73,7 @@ where
                     line_height: settings.line_height,
                     metrics_hinting: settings.metrics_hinting,
                 },
-                backend.as_deref(),
+                &backend.map(Backend::Custom).unwrap_or(Backend::Best),
             ))
             .expect("Create new headless renderer")
         };

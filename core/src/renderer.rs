@@ -5,7 +5,8 @@ mod null;
 use crate::image;
 use crate::text;
 use crate::{
-    Background, Border, Color, Font, Pixels, Rectangle, Shadow, Size, Transformation, Vector,
+    Backend, Background, Border, Color, Font, Pixels, Rectangle, Shadow, Size, Transformation,
+    Vector,
 };
 
 /// Whether anti-aliasing should be avoided by snapping primitive coordinates to the
@@ -142,7 +143,7 @@ impl Default for Style {
 /// a window nor a compositor.
 pub trait Headless {
     /// Creates a new [`Headless`] renderer;
-    fn new(settings: Settings, backend: Option<&str>) -> impl Future<Output = Option<Self>>
+    fn new(settings: Settings, backend: &Backend) -> impl Future<Output = Option<Self>>
     where
         Self: Sized;
 

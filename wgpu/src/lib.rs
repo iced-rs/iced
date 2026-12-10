@@ -61,7 +61,7 @@ pub use primitive::Primitive;
 pub use geometry::Geometry;
 
 use crate::core::renderer;
-use crate::core::{Background, Color, Font, Point, Rectangle, Size, Transformation};
+use crate::core::{Backend, Background, Color, Font, Point, Rectangle, Size, Transformation};
 use crate::graphics::mesh;
 use crate::graphics::text::{Editor, Paragraph};
 use crate::graphics::{Shell, Viewport};
@@ -890,8 +890,8 @@ impl graphics::compositor::Default for crate::Renderer {
 }
 
 impl renderer::Headless for Renderer {
-    async fn new(settings: renderer::Settings, backend: Option<&str>) -> Option<Self> {
-        if backend.is_some_and(|backend| backend != "wgpu") {
+    async fn new(settings: renderer::Settings, backend: &Backend) -> Option<Self> {
+        if !backend.matches("wgpu") {
             return None;
         }
 

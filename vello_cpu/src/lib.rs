@@ -22,7 +22,7 @@ use crate::core::gradient;
 use crate::core::image;
 use crate::core::renderer;
 use crate::core::{
-    Background, Color, Font, Gradient, Point, Rectangle, Size, Transformation, Vector,
+    Backend, Background, Color, Font, Gradient, Point, Rectangle, Size, Transformation, Vector,
 };
 use crate::graphics::compositor;
 use crate::graphics::mesh;
@@ -364,6 +364,12 @@ impl Renderer {
         #[cfg(feature = "svg")]
         self.vector.trim_cache();
     }
+
+    fn matches(backend: &Backend) -> bool {
+        const NAMES: &[&str] = &["vello-cpu", "vello_cpu"];
+
+        backend.is_software() || NAMES.iter().any(|name| backend.matches(name))
+    }
 }
 
 fn into_color(Color { r, g, b, a }: Color) -> vello_cpu::color::AlphaColor<vello_cpu::color::Srgb> {
@@ -667,7 +673,7 @@ impl graphics::Compositor for Compositor {
         _compatible_window: impl compositor::Window + Clone,
         _shell: Shell,
     ) -> Result<Self, backend::Error> {
-        if !settings.backend.is_software() && !settings.backend.matches("vello-cpu") {
+        if !Renderer::matches(&settings.backend) {
             return Err(backend::Error::GraphicsAdapterNotFound {
                 backend: "vello-cpu",
                 reason: backend::Reason::DidNotMatch {
@@ -813,12 +819,11 @@ impl graphics::Compositor for Compositor {
 }
 
 impl renderer::Headless for Renderer {
-    async fn new(settings: renderer::Settings, backend: Option<&str>) -> Option<Self>
+    async fn new(settings: renderer::Settings, backend: &Backend) -> Option<Self>
     where
         Self: Sized,
     {
-        if backend.is_some_and(|backend| !["vello-cpu", "vello_cpu", "software"].contains(&backend))
-        {
+        if !Self::matches(backend) {
             return None;
         }
 

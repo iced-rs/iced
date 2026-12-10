@@ -4,7 +4,7 @@ use crate::renderer::{self, Renderer};
 use crate::svg;
 use crate::text::highlighter;
 use crate::text::{self, Text};
-use crate::{Background, Color, Font, Pixels, Point, Rectangle, Size, Transformation};
+use crate::{Backend, Background, Color, Font, Pixels, Point, Rectangle, Size, Transformation};
 
 impl Renderer for () {
     fn start_layer(&mut self, _bounds: Rectangle) {}
@@ -266,7 +266,7 @@ impl svg::Renderer for () {
 }
 
 impl renderer::Headless for () {
-    async fn new(_settings: renderer::Settings, _backend: Option<&str>) -> Option<Self>
+    async fn new(_settings: renderer::Settings, _backend: &Backend) -> Option<Self>
     where
         Self: Sized,
     {

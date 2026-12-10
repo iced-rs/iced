@@ -4,7 +4,9 @@ use crate::core::font;
 use crate::core::image;
 use crate::core::renderer;
 use crate::core::svg;
-use crate::core::{self, Background, Color, Image, Point, Rectangle, Size, Svg, Transformation};
+use crate::core::{
+    self, Backend, Background, Color, Image, Point, Rectangle, Size, Svg, Transformation,
+};
 use crate::graphics::compositor;
 use crate::graphics::mesh;
 use crate::graphics::text;
@@ -590,7 +592,7 @@ where
     A: renderer::Headless,
     B: renderer::Headless,
 {
-    async fn new(settings: renderer::Settings, backend: Option<&str>) -> Option<Self> {
+    async fn new(settings: renderer::Settings, backend: &Backend) -> Option<Self> {
         if let Some(renderer) = A::new(settings, backend).await {
             return Some(Self::Primary(renderer));
         }
