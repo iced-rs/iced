@@ -285,11 +285,11 @@ impl Renderer {
                             ellipsis,
                             clip_bounds,
                         } => {
-                            let transformation = Transformation::scale(viewport.scale_factor())
-                                * item.transformation();
+                            let scale = Transformation::scale(viewport.scale_factor());
+                            let transformation = scale * item.transformation();
 
                             let Some(clip_bounds) = (*clip_bounds * transformation)
-                                .intersection(&(layer.bounds * transformation))
+                                .intersection(&(layer.bounds * scale))
                             else {
                                 continue;
                             };
