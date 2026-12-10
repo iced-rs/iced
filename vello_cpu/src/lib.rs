@@ -22,7 +22,7 @@ use crate::core::gradient;
 use crate::core::image;
 use crate::core::renderer;
 use crate::core::{
-    Backend, Background, Color, Font, Gradient, Point, Rectangle, Size, Transformation, Vector,
+    Backend, Background, Color, Font, Gradient, Point, Rectangle, Transformation, Vector,
 };
 use crate::graphics::compositor;
 use crate::graphics::mesh;
@@ -322,22 +322,16 @@ impl Renderer {
                                 continue;
                             };
 
-                            let transformation =
-                                Transformation::scale(viewport.scale_factor()) * *transformation;
+                            let scale = Transformation::scale(viewport.scale_factor());
+                            let transformation = scale * *transformation;
 
-                            let (width, height) = buffer.size();
+                            let Some(clip_bounds) = (raw.clip_bounds * transformation)
+                                .intersection(&(layer.bounds * scale))
+                            else {
+                                continue;
+                            };
 
-                            let clip_bounds = Rectangle::new(
-                                raw.position,
-                                Size::new(
-                                    width.unwrap_or(layer.bounds.width),
-                                    height.unwrap_or(layer.bounds.height),
-                                ),
-                            );
-
-                            renderer.push_clip_path(
-                                &into_rect(clip_bounds * transformation).to_path(ACCURACY),
-                            );
+                            renderer.push_clip_path(&into_rect(clip_bounds).to_path(ACCURACY));
 
                             self.text.draw_raw(
                                 &buffer,
@@ -987,6 +981,7 @@ fn screenshot(renderer: &mut Renderer, viewport: &Viewport, background_color: Co
 mod damage_clip {
     use super::*;
     use iced_graphics::core::Renderer as _;
+    use iced_graphics::core::Size;
     use iced_graphics::core::renderer::Quad;
 
     fn scene() -> Renderer {
@@ -1286,6 +1281,7 @@ mod damage_clip {
 mod shadow {
     use super::*;
     use iced_graphics::core::Renderer as _;
+    use iced_graphics::core::Size;
     use iced_graphics::core::renderer::Quad;
 
     fn shadowed_scene() -> Renderer {
