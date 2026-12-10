@@ -11,3 +11,6 @@ iced.workspace = true
 [dev-dependencies]
 iced_test.workspace = true
 rayon = "1"
+
+[lints]
+workspace = true

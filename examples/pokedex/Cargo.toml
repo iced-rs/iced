@@ -25,3 +25,6 @@ version = "0.10"
 [dependencies.getrandom]
 version = "0.4"
 features = ["wasm_js"]
+
+[lints]
+workspace = true

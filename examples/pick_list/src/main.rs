@@ -1,7 +1,8 @@
+//! A `pick_list` widget for selecting a programming language from a list.
 use iced::widget::{column, pick_list, scrollable, space};
 use iced::{Center, Fill, Widget};
 
-pub fn main() -> iced::Result {
+fn main() -> iced::Result {
     iced::run(Example::update, Example::view)
 }
 
@@ -44,7 +45,7 @@ impl Example {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub enum Language {
+enum Language {
     #[default]
     Rust,
     Elm,

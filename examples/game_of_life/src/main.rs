@@ -1,4 +1,4 @@
-//! This example showcases an interactive version of the Game of Life, invented
+//! An interactive version of the Game of Life, invented
 //! by John Conway. It leverages a `Canvas` together with other widgets.
 mod preset;
 
@@ -9,7 +9,7 @@ use iced::time::{self, milliseconds};
 use iced::widget::{button, checkbox, column, container, pick_list, row, slider, text};
 use iced::{Center, Fill, Function, Subscription, Task, Theme, Widget};
 
-pub fn main() -> iced::Result {
+fn main() -> iced::Result {
     tracing_subscriber::fmt::init();
 
     iced::application(GameOfLife::default, GameOfLife::update, GameOfLife::view)
@@ -667,7 +667,7 @@ mod grid {
 
         fn populate(&mut self, cell: Cell) {
             if self.is_ticking {
-                self.births.insert(cell);
+                let _ = self.births.insert(cell);
             } else {
                 self.life.populate(cell);
             }
@@ -729,7 +729,7 @@ mod grid {
         }
 
         fn populate(&mut self, cell: Cell) {
-            self.cells.insert(cell);
+            let _ = self.cells.insert(cell);
         }
 
         fn unpopulate(&mut self, cell: &Cell) {

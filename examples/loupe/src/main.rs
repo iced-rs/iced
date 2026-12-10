@@ -1,9 +1,10 @@
+//! A custom loupe widget that magnifies its content.
 use iced::widget::{button, center, column, text};
 use iced::{Center, Widget};
 
 use loupe::loupe;
 
-pub fn main() -> iced::Result {
+fn main() -> iced::Result {
     iced::run(Loupe::update, Loupe::view)
 }
 

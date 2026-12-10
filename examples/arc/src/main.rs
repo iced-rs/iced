@@ -1,3 +1,4 @@
+//! An animated arc rendered with a `Canvas` program.
 use std::{f32::consts::PI, time::Instant};
 
 use iced::mouse;
@@ -5,7 +6,7 @@ use iced::widget::canvas::{self, Cache, Canvas, Geometry, Path, Stroke, stroke};
 use iced::window;
 use iced::{Fill, Point, Rectangle, Renderer, Subscription, Theme, Widget};
 
-pub fn main() -> iced::Result {
+fn main() -> iced::Result {
     iced::application(Arc::new, Arc::update, Arc::view)
         .subscription(Arc::subscription)
         .theme(Theme::Dark)

@@ -1,9 +1,10 @@
+//! Transformable text rendered on a `Canvas`.
 use iced::alignment;
 use iced::mouse;
 use iced::widget::{canvas, checkbox, column, row, slider, space, text};
 use iced::{Center, Fill, Point, Rectangle, Renderer, Theme, Vector, Widget};
 
-pub fn main() -> iced::Result {
+fn main() -> iced::Result {
     iced::application(
         VectorialText::default,
         VectorialText::update,
@@ -100,7 +101,7 @@ struct State {
 }
 
 impl State {
-    pub fn new() -> Self {
+    fn new() -> Self {
         Self {
             size: 40.0,
             angle: 0.0,

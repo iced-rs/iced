@@ -1,8 +1,9 @@
+//! A fetch and display of the host's OS and hardware information.
 use iced::system;
 use iced::widget::{button, center, column, text};
 use iced::{Task, Widget};
 
-pub fn main() -> iced::Result {
+fn main() -> iced::Result {
     iced::application(Example::new, Example::update, Example::view).run()
 }
 

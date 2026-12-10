@@ -1,9 +1,10 @@
+//! A simple demonstration of a chat over a WebSocket connection.
 mod echo;
 
 use iced::widget::{button, center, column, operation, row, scrollable, text, text_input};
 use iced::{Center, Fill, Subscription, Task, Widget, color};
 
-pub fn main() -> iced::Result {
+fn main() -> iced::Result {
     iced::application(WebSocket::new, WebSocket::update, WebSocket::view)
         .subscription(WebSocket::subscription)
         .run()

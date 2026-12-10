@@ -1,7 +1,8 @@
+//! A `combo_box` widget for selecting a language from a list.
 use iced::widget::{center, column, combo_box, scrollable, space, text};
 use iced::{Center, Fill, Widget};
 
-pub fn main() -> iced::Result {
+fn main() -> iced::Result {
     iced::run(Example::update, Example::view)
 }
 
@@ -77,7 +78,7 @@ impl Default for Example {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub enum Language {
+enum Language {
     Danish,
     #[default]
     English,

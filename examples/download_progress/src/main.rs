@@ -1,3 +1,4 @@
+//! Concurrent streaming file downloads, each with its own progress bar.
 mod download;
 
 use download::download;
@@ -6,7 +7,7 @@ use iced::task;
 use iced::widget::{button, center, column, progress_bar, text};
 use iced::{Center, Function, Right, Task, Widget};
 
-pub fn main() -> iced::Result {
+fn main() -> iced::Result {
     iced::application(Example::default, Example::update, Example::view).run()
 }
 
@@ -17,7 +18,7 @@ struct Example {
 }
 
 #[derive(Debug, Clone)]
-pub enum Message {
+enum Message {
     Add,
     Download(usize),
     DownloadUpdated(usize, Update),
@@ -87,7 +88,7 @@ struct Download {
 }
 
 #[derive(Debug, Clone)]
-pub enum Update {
+enum Update {
     Downloading(download::Progress),
     Finished(Result<(), download::Error>),
 }
@@ -101,14 +102,14 @@ enum State {
 }
 
 impl Download {
-    pub fn new(id: usize) -> Self {
+    fn new(id: usize) -> Self {
         Download {
             id,
             state: State::Idle,
         }
     }
 
-    pub fn start(&mut self) -> Task<Update> {
+    fn start(&mut self) -> Task<Update> {
         match self.state {
             State::Idle | State::Finished | State::Errored => {
                 let (task, handle) = Task::sip(
@@ -133,7 +134,7 @@ impl Download {
         }
     }
 
-    pub fn update(&mut self, update: Update) {
+    fn update(&mut self, update: Update) {
         if let State::Downloading { progress, .. } = &mut self.state {
             match update {
                 Update::Downloading(new_progress) => {
@@ -150,7 +151,7 @@ impl Download {
         }
     }
 
-    pub fn view(&self) -> impl Widget<Message> {
+    fn view(&self) -> impl Widget<Message> {
         let current_progress = match &self.state {
             State::Idle => 0.0,
             State::Downloading { progress, .. } => *progress,

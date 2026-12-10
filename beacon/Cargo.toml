@@ -27,3 +27,6 @@ serde.features = ["derive"]
 
 semver.workspace = true
 semver.features = ["serde"]
+
+[lints]
+workspace = true

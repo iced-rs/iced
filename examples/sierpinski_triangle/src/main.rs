@@ -1,3 +1,4 @@
+//! An interactive Sierpinski triangle rendered on a `Canvas`.
 use iced::mouse;
 use iced::widget::canvas::{self, Canvas, Event, Geometry};
 use iced::widget::{column, row, slider, text};
@@ -20,7 +21,7 @@ struct SierpinskiEmulator {
 }
 
 #[derive(Debug, Clone)]
-pub enum Message {
+enum Message {
     IterationSet(i32),
     PointAdded(Point),
     PointRemoved,
@@ -37,7 +38,7 @@ impl SierpinskiEmulator {
                 self.graph.random_points.clear();
             }
             Message::PointRemoved => {
-                self.graph.fix_points.pop();
+                let _ = self.graph.fix_points.pop();
                 self.graph.random_points.clear();
             }
         }

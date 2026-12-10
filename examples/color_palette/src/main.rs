@@ -1,3 +1,4 @@
+//! An interactive color palette generator.
 use iced::alignment;
 use iced::mouse;
 use iced::theme;
@@ -9,7 +10,7 @@ use palette::{Darken, Hsl, Lighten, ShiftHue, convert::FromColor, rgb::Rgb};
 use std::marker::PhantomData;
 use std::ops::RangeInclusive;
 
-pub fn main() -> iced::Result {
+fn main() -> iced::Result {
     iced::application(
         ColorPalette::default,
         ColorPalette::update,
@@ -21,7 +22,7 @@ pub fn main() -> iced::Result {
 }
 
 #[derive(Default)]
-pub struct ColorPalette {
+struct ColorPalette {
     theme: Theme,
     rgb: ColorPicker<Color>,
     hsl: ColorPicker<palette::Hsl>,
@@ -32,7 +33,7 @@ pub struct ColorPalette {
 }
 
 #[derive(Debug, Clone, Copy)]
-pub enum Message {
+enum Message {
     RgbColorChanged(Color),
     HslColorChanged(palette::Hsl),
     HsvColorChanged(palette::Hsv),
@@ -102,7 +103,7 @@ struct Theme {
 }
 
 impl Theme {
-    pub fn new(base: impl Into<Color>) -> Theme {
+    fn new(base: impl Into<Color>) -> Theme {
         let base = base.into();
 
         // Convert to HSL color for manipulation
@@ -136,18 +137,18 @@ impl Theme {
         }
     }
 
-    pub fn len(&self) -> usize {
+    fn len(&self) -> usize {
         self.lower.len() + self.higher.len() + 1
     }
 
-    pub fn colors(&self) -> impl Iterator<Item = &Color> {
+    fn colors(&self) -> impl Iterator<Item = &Color> {
         self.lower
             .iter()
             .chain(std::iter::once(&self.base))
             .chain(self.higher.iter())
     }
 
-    pub fn view(&self) -> impl Widget<Message> {
+    fn view(&self) -> impl Widget<Message> {
         Canvas::new(self).width(Fill).height(Fill)
     }
 

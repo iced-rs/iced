@@ -1,4 +1,4 @@
-//! This example showcases a simple native custom widget that draws a circle.
+//! A simple native custom widget that draws a circle.
 mod circle {
     use iced::advanced::layout::{self, Layout};
     use iced::advanced::renderer;
@@ -69,7 +69,7 @@ use circle::circle;
 use iced::widget::{center, column, slider, text};
 use iced::{Center, Fit, Widget};
 
-pub fn main() -> iced::Result {
+fn main() -> iced::Result {
     iced::run(Example::update, Example::view)
 }
 

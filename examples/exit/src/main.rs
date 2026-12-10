@@ -1,8 +1,9 @@
+//! A confirmation prompt before exiting the application.
 use iced::widget::{button, center, column};
 use iced::window;
 use iced::{Center, Task, Widget};
 
-pub fn main() -> iced::Result {
+fn main() -> iced::Result {
     iced::run(Exit::update, Exit::view)
 }
 

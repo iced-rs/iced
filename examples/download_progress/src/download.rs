@@ -35,6 +35,7 @@ pub struct Progress {
 
 #[derive(Debug, Clone)]
 pub enum Error {
+    #[allow(dead_code)]
     RequestFailed(Arc<reqwest::Error>),
     NoContentLength,
 }

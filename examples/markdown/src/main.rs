@@ -1,3 +1,4 @@
+//! A Markdown viewer, with live editing and remote image loading.
 mod icon;
 
 use iced::animation;
@@ -15,7 +16,7 @@ use std::collections::HashMap;
 use std::io;
 use std::sync::Arc;
 
-pub fn main() -> iced::Result {
+fn main() -> iced::Result {
     iced::application::timed(
         Markdown::new,
         Markdown::update,
@@ -351,10 +352,14 @@ async fn download_image(uri: markdown::Uri) -> Result<image::Handle, Error> {
 }
 
 #[derive(Debug, Clone)]
-pub enum Error {
+enum Error {
+    #[allow(dead_code)]
     RequestFailed(Arc<reqwest::Error>),
+    #[allow(dead_code)]
     IOFailed(Arc<io::Error>),
+    #[allow(dead_code)]
     JoinFailed(Arc<tokio::task::JoinError>),
+    #[allow(dead_code)]
     ImageDecodingFailed(Arc<::image::ImageError>),
 }
 

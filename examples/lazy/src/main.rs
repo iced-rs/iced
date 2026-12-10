@@ -1,10 +1,11 @@
+//! A `lazy` widget for rendering a dynamic list of items.
 use iced::widget::{button, column, lazy, pick_list, row, scrollable, space, text, text_input};
 use iced::{Fill, Widget};
 
 use std::collections::HashSet;
 use std::hash::Hash;
 
-pub fn main() -> iced::Result {
+fn main() -> iced::Result {
     iced::run(App::update, App::view)
 }
 
@@ -132,17 +133,17 @@ impl App {
             }
             Message::AddItem(name) => {
                 self.version = self.version.wrapping_add(1);
-                self.items.insert(name.as_str().into());
+                let _ = self.items.insert(name.as_str().into());
                 self.input.clear();
             }
             Message::DeleteItem(item) => {
                 self.version = self.version.wrapping_add(1);
-                self.items.remove(&item);
+                let _ = self.items.remove(&item);
             }
             Message::ItemColorChanged(item, color) => {
                 self.version = self.version.wrapping_add(1);
                 if self.items.remove(&item) {
-                    self.items.insert(Item {
+                    let _ = self.items.insert(Item {
                         name: item.name,
                         color,
                     });

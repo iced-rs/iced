@@ -38,7 +38,7 @@ async fn user_connected(ws: WebSocket) {
     let (mut user_ws_tx, mut user_ws_rx) = ws.split();
     let (mut tx, mut rx) = mpsc::unbounded();
 
-    tokio::task::spawn(async move {
+    let _echo_task = tokio::task::spawn(async move {
         while let Some(message) = rx.next().await {
             user_ws_tx.send(message).await.unwrap_or_else(|e| {
                 eprintln!("websocket send error: {e}");

@@ -1,3 +1,4 @@
+//! A collection of loading spinner widgets.
 use iced::widget::{center, column, row, slider, text};
 use iced::{Center, Widget};
 
@@ -10,7 +11,7 @@ mod linear;
 use circular::Circular;
 use linear::Linear;
 
-pub fn main() -> iced::Result {
+fn main() -> iced::Result {
     iced::application(
         LoadingSpinners::default,
         LoadingSpinners::update,

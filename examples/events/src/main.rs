@@ -1,9 +1,10 @@
+//! A view of the most recent runtime events.
 use iced::event::{self, Event};
 use iced::widget::{button, center, checkbox, column, text};
 use iced::window;
 use iced::{Center, Fill, Subscription, Task, Widget};
 
-pub fn main() -> iced::Result {
+fn main() -> iced::Result {
     iced::application(Events::default, Events::update, Events::view)
         .subscription(Events::subscription)
         .exit_on_close_request(false)

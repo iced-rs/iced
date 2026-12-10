@@ -1,9 +1,10 @@
+//! A reusable numeric input built with the `Component` API.
 use iced::widget::{center, component};
 
 use iced::Widget;
 use numeric_input::numeric_input;
 
-pub fn main() -> iced::Result {
+fn main() -> iced::Result {
     iced::run(Example::update, Example::view)
 }
 

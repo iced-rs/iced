@@ -1,3 +1,4 @@
+//! A digital rain effect rendered on a `Canvas`.
 use iced::mouse;
 use iced::time::{self, milliseconds};
 use iced::widget::canvas;
@@ -5,7 +6,7 @@ use iced::{Color, Fill, Font, Point, Rectangle, Renderer, Subscription, Theme, W
 
 use std::cell::RefCell;
 
-pub fn main() -> iced::Result {
+fn main() -> iced::Result {
     tracing_subscriber::fmt::init();
 
     iced::application(TheMatrix::default, TheMatrix::update, TheMatrix::view)

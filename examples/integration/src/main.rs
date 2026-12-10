@@ -1,3 +1,4 @@
+//! An integration of iced in an existing `wgpu` application with a custom `winit` runtime.
 mod controls;
 mod scene;
 
@@ -25,7 +26,7 @@ use winit::{
 
 use std::sync::Arc;
 
-pub fn main() -> Result<(), winit::error::EventLoopError> {
+fn main() -> Result<(), winit::error::EventLoopError> {
     tracing_subscriber::fmt::init();
 
     // Initialize winit
@@ -257,7 +258,7 @@ pub fn main() -> Result<(), winit::error::EventLoopError> {
                             }
 
                             // Submit the scene
-                            queue.submit([encoder.finish()]);
+                            let _ = queue.submit([encoder.finish()]);
 
                             // Draw iced on top
                             let mut interface = UserInterface::build(
@@ -303,7 +304,7 @@ pub fn main() -> Result<(), winit::error::EventLoopError> {
                             );
                             *cache = interface.into_cache();
 
-                            renderer.present(None, frame.texture.format(), &view, viewport);
+                            let _ = renderer.present(None, frame.texture.format(), &view, viewport);
 
                             // Present the frame
                             queue.present(frame);

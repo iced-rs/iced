@@ -1,3 +1,4 @@
+#![allow(missing_docs)]
 pub use iced_core as core;
 pub use iced_futures as futures;
 
@@ -120,7 +121,7 @@ pub fn hot<O>(f: impl FnOnce() -> O) -> O {
 }
 
 pub fn on_hotpatch(f: impl Fn() + Send + Sync + 'static) {
-    hot::on_hotpatch(f)
+    hot::on_hotpatch(f);
 }
 
 pub fn is_stale() -> bool {

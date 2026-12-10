@@ -1,3 +1,4 @@
+//! A scene of shaded 3D cubes rendered with a custom shader.
 mod scene;
 
 use scene::Scene;

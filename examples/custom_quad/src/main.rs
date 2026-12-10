@@ -1,9 +1,9 @@
-//! This example showcases a drawing a quad.
+//! A custom quad widget with adjustable corner radii, border, and shadow.
 use iced::border;
 use iced::widget::{center, column, slider, text, toggler};
 use iced::{Center, Color, Fit, Shadow, Vector, Widget};
 
-pub fn main() -> iced::Result {
+fn main() -> iced::Result {
     iced::run(Example::update, Example::view)
 }
 

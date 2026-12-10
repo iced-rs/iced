@@ -10,3 +10,6 @@ iced.workspace = true
 iced.features = ["debug", "canvas"]
 
 rand = "0.10"
+
+[lints]
+workspace = true

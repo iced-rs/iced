@@ -1,3 +1,4 @@
+//! An analog clock rendered on a `Canvas`.
 use iced::alignment;
 use iced::mouse;
 use iced::time::{self, milliseconds};
@@ -7,7 +8,7 @@ use iced::{
     Degrees, Fill, Font, Point, Radians, Rectangle, Renderer, Size, Subscription, Theme, Widget,
 };
 
-pub fn main() -> iced::Result {
+fn main() -> iced::Result {
     tracing_subscriber::fmt::init();
 
     iced::application(Clock::new, Clock::update, Clock::view)
@@ -88,7 +89,7 @@ impl<Message> canvas::Program<Message> for Clock {
 
             let width = radius / 100.0;
 
-            let thin_stroke = || -> Stroke {
+            let thin_stroke = || -> Stroke<'_> {
                 Stroke {
                     width,
                     style: stroke::Style::Solid(palette.secondary.strong.text),
@@ -97,7 +98,7 @@ impl<Message> canvas::Program<Message> for Clock {
                 }
             };
 
-            let wide_stroke = || -> Stroke {
+            let wide_stroke = || -> Stroke<'_> {
                 Stroke {
                     width: width * 3.0,
                     style: stroke::Style::Solid(palette.secondary.strong.text),

@@ -67,7 +67,7 @@ pub struct Builder(NoAttributes<BuilderImpl>);
 impl Builder {
     pub fn new() -> Self {
         let mut builder = Path::builder();
-        builder.begin(lyon_algorithms::geom::point(0.0, 0.0));
+        let _ = builder.begin(lyon_algorithms::geom::point(0.0, 0.0));
 
         Self(builder)
     }
@@ -79,14 +79,15 @@ impl Builder {
         ctrl2: impl Into<Point>,
         to: impl Into<Point>,
     ) -> Self {
-        self.0
+        let _ = self
+            .0
             .cubic_bezier_to(Self::point(ctrl1), Self::point(ctrl2), Self::point(to));
 
         self
     }
 
     pub fn build(mut self) -> Easing {
-        self.0.line_to(lyon_algorithms::geom::point(1.0, 1.0));
+        let _ = self.0.line_to(lyon_algorithms::geom::point(1.0, 1.0));
         self.0.end(false);
 
         let path = self.0.build();

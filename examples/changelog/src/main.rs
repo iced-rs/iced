@@ -1,3 +1,4 @@
+//! A changelog generator built from pull requests.
 mod changelog;
 
 use crate::changelog::Changelog;

@@ -11,3 +11,6 @@ iced.features = ["debug", "canvas", "tokio"]
 
 tracing-subscriber = "0.3"
 voronator = "0.2"
+
+[lints]
+workspace = true

@@ -172,7 +172,7 @@ async fn run(
                                 Err(Error::IOFailed(_)) => break,
                             }
                         }
-                    }))
+                    }));
                 };
 
                 while let Some(action) = receiver.recv().await {

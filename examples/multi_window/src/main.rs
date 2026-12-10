@@ -1,3 +1,4 @@
+//! An application with multiple independent windows.
 use iced::widget::{
     button, center, center_x, column, container, operation, scrollable, space, text, text_input,
 };
@@ -83,12 +84,12 @@ impl Example {
                 let window = Window::new(self.windows.len() + 1);
                 let focus_input = operation::focus(format!("input-{id}"));
 
-                self.windows.insert(id, window);
+                let _ = self.windows.insert(id, window);
 
                 focus_input
             }
             Message::WindowClosed(id) => {
-                self.windows.remove(&id);
+                let _ = self.windows.remove(&id);
 
                 if self.windows.is_empty() {
                     iced::exit()

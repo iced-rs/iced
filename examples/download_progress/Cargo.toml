@@ -12,3 +12,6 @@ iced.features = ["tokio", "sipper"]
 [dependencies.reqwest]
 version = "0.12"
 features = ["stream"]
+
+[lints]
+workspace = true

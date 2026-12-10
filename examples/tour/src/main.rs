@@ -1,3 +1,4 @@
+//! A tour of the iced widgets.
 use iced::widget::popover::Position;
 use iced::widget::{Button, Column, Container, Image, Slider};
 use iced::widget::{
@@ -6,7 +7,7 @@ use iced::widget::{
 };
 use iced::{Center, Color, Element, Fill, Fit, Font, Widget, color};
 
-pub fn main() -> iced::Result {
+fn main() -> iced::Result {
     #[cfg(target_arch = "wasm32")]
     {
         console_log::init().expect("Initialize logger");
@@ -22,7 +23,7 @@ pub fn main() -> iced::Result {
         .run()
 }
 
-pub struct Tour {
+struct Tour {
     screen: Screen,
     slider: u8,
     layout: Layout,
@@ -41,7 +42,7 @@ pub struct Tour {
 }
 
 #[derive(Debug, Clone)]
-pub enum Message {
+enum Message {
     BackPressed,
     NextPressed,
     SliderChanged(u8),
@@ -490,7 +491,7 @@ impl Screen {
         Self::End,
     ];
 
-    pub fn title(self) -> &'static str {
+    fn title(self) -> &'static str {
         match self {
             Screen::Welcome => "Welcome",
             Screen::Radio => "Radio button",
@@ -507,7 +508,7 @@ impl Screen {
         }
     }
 
-    pub fn next(self) -> Option<Screen> {
+    fn next(self) -> Option<Screen> {
         Self::ALL
             .get(
                 Self::ALL
@@ -520,7 +521,7 @@ impl Screen {
             .copied()
     }
 
-    pub fn previous(self) -> Option<Screen> {
+    fn previous(self) -> Option<Screen> {
         let position = Self::ALL
             .iter()
             .copied()
@@ -567,7 +568,7 @@ fn color_slider<'a>(
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Language {
+enum Language {
     Rust,
     Elm,
     Ruby,
@@ -603,7 +604,7 @@ impl From<Language> for String {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Layout {
+enum Layout {
     Row,
     Column,
 }

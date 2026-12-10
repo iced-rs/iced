@@ -1,9 +1,10 @@
+//! A draggable and resizable pane grid.
 use iced::keyboard;
 use iced::widget::pane_grid::{self, PaneGrid};
 use iced::widget::{button, center_y, column, container, responsive, row, scrollable, text};
 use iced::{Center, Color, Fill, Fit, Size, Subscription, Widget};
 
-pub fn main() -> iced::Result {
+fn main() -> iced::Result {
     iced::application(Example::default, Example::update, Example::view)
         .subscription(Example::subscription)
         .run()
@@ -225,7 +226,7 @@ fn handle_hotkey(key: keyboard::Key) -> Option<Message> {
 #[derive(Clone, Copy)]
 struct Pane {
     id: usize,
-    pub is_pinned: bool,
+    is_pinned: bool,
 }
 
 impl Pane {

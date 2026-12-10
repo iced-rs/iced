@@ -1,9 +1,10 @@
+//! A stopwatch with start/pause and reset.
 use iced::keyboard;
 use iced::time::{self, Duration, Instant, milliseconds};
 use iced::widget::{button, center, column, row, text};
 use iced::{Center, Subscription, Widget};
 
-pub fn main() -> iced::Result {
+fn main() -> iced::Result {
     iced::application(Stopwatch::default, Stopwatch::update, Stopwatch::view)
         .subscription(Stopwatch::subscription)
         .run()

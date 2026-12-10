@@ -10,3 +10,6 @@ iced.workspace = true
 iced.features = ["sysinfo"]
 
 bytesize = "1.1"
+
+[lints]
+workspace = true

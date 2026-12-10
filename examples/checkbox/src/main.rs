@@ -1,9 +1,10 @@
+//! A `checkbox` widget with styled variants and a custom icon.
 use iced::widget::{center, checkbox, column, row, text};
 use iced::{Font, Widget};
 
 const ICON_FONT: Font = Font::new("icons");
 
-pub fn main() -> iced::Result {
+fn main() -> iced::Result {
     iced::application(Example::default, Example::update, Example::view)
         .fonts([include_bytes!("../fonts/icons.ttf").as_slice()])
         .run()

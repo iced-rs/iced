@@ -19,7 +19,7 @@ use iced::{
 
 use std::time::Instant;
 
-pub fn main() -> iced::Result {
+fn main() -> iced::Result {
     tracing_subscriber::fmt::init();
 
     iced::application::timed(
@@ -140,7 +140,7 @@ impl State {
     const MOON_RADIUS: f32 = 4.0;
     const MOON_DISTANCE: f32 = 28.0;
 
-    pub fn new() -> State {
+    fn new() -> State {
         let now = Instant::now();
         let size = window::Settings::default().size;
 
@@ -156,7 +156,7 @@ impl State {
         }
     }
 
-    pub fn update(&mut self, now: Instant) {
+    fn update(&mut self, now: Instant) {
         self.start = self.start.min(now);
         self.now = now;
         self.system_cache.clear();

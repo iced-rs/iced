@@ -1,10 +1,11 @@
+//! A `text` widget rendered at various sizes and fonts.
 use iced::event;
 use iced::font;
 use iced::widget::{center, column, pick_list, right, stack, text};
 use iced::window;
 use iced::{Event, Font, Subscription, Task, Widget};
 
-pub fn main() -> iced::Result {
+fn main() -> iced::Result {
     iced::application(Text::new, Text::update, Text::view)
         .subscription(Text::subscription)
         .run()

@@ -1,8 +1,9 @@
+//! An application that receives and displays a URL opened by the system.
 use iced::event;
 use iced::widget::{center, text};
 use iced::{Subscription, Widget};
 
-pub fn main() -> iced::Result {
+fn main() -> iced::Result {
     iced::application(App::default, App::update, App::view)
         .subscription(App::subscription)
         .run()

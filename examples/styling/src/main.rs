@@ -1,3 +1,4 @@
+//! A theming and styling showcase for various widgets.
 use iced::keyboard;
 use iced::widget::{
     button, center, checkbox, column, container, pick_list, progress_bar, row, rule, scrollable,
@@ -5,7 +6,7 @@ use iced::widget::{
 };
 use iced::{Center, Fill, Fit, Shrink, Subscription, Theme, Widget};
 
-pub fn main() -> iced::Result {
+fn main() -> iced::Result {
     iced::application(Styling::default, Styling::update, Styling::view)
         .subscription(Styling::subscription)
         .theme(Styling::theme)

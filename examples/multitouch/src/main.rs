@@ -1,6 +1,6 @@
-//! This example shows how to use touch events in `Canvas` to draw
-//! a circle around each fingertip. This only works on touch-enabled
-//! computers like Microsoft Surface.
+//! A `Canvas` that uses touch events to draw a circle around each
+//! fingertip. This only works on touch-enabled computers like
+//! Microsoft Surface.
 use iced::mouse;
 use iced::touch;
 use iced::widget::canvas::stroke::{self, Stroke};
@@ -9,7 +9,7 @@ use iced::{Color, Fill, Point, Rectangle, Renderer, Theme, Widget};
 
 use std::collections::HashMap;
 
-pub fn main() -> iced::Result {
+fn main() -> iced::Result {
     tracing_subscriber::fmt::init();
 
     iced::application(Multitouch::default, Multitouch::update, Multitouch::view)
@@ -33,11 +33,11 @@ impl Multitouch {
     fn update(&mut self, message: Message) {
         match message {
             Message::FingerPressed { id, position } => {
-                self.fingers.insert(id, position);
+                let _ = self.fingers.insert(id, position);
                 self.cache.clear();
             }
             Message::FingerLifted { id } => {
-                self.fingers.remove(&id);
+                let _ = self.fingers.remove(&id);
                 self.cache.clear();
             }
         }

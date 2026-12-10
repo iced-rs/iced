@@ -1,3 +1,4 @@
+//! A modal dialog.
 use iced::event::{self, Event};
 use iced::keyboard;
 use iced::keyboard::key;
@@ -9,7 +10,7 @@ use iced::{Bottom, Color, Fill, Subscription, Task, Widget};
 
 use std::fmt;
 
-pub fn main() -> iced::Result {
+fn main() -> iced::Result {
     iced::application(App::default, App::update, App::view)
         .subscription(App::subscription)
         .run()
@@ -172,7 +173,7 @@ enum Plan {
 }
 
 impl Plan {
-    pub const ALL: &'static [Self] = &[Self::Basic, Self::Pro, Self::Enterprise];
+    const ALL: &'static [Self] = &[Self::Basic, Self::Pro, Self::Enterprise];
 }
 
 impl fmt::Display for Plan {

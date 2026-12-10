@@ -1,9 +1,10 @@
+//! A linear gradient with adjustable colors and angle.
 use iced::gradient;
 use iced::theme;
 use iced::widget::{checkbox, column, container, row, slider, space, text};
 use iced::{Center, Color, Fill, Radians, Theme, Widget, color};
 
-pub fn main() -> iced::Result {
+fn main() -> iced::Result {
     tracing_subscriber::fmt::init();
 
     iced::application(Gradient::default, Gradient::update, Gradient::view)

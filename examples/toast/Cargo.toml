@@ -11,3 +11,6 @@ iced.features = ["tokio"]
 
 tokio.workspace = true
 tokio.features = ["time"]
+
+[lints]
+workspace = true

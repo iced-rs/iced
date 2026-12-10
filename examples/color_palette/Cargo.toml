@@ -10,3 +10,6 @@ iced.workspace = true
 iced.features = ["canvas"]
 
 palette = "0.7"
+
+[lints]
+workspace = true

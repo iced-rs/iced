@@ -1,7 +1,8 @@
+//! The classic counter application.
 use iced::Center;
 use iced::widget::{Widget, button, column, text};
 
-pub fn main() -> iced::Result {
+fn main() -> iced::Result {
     iced::run(Counter::update, Counter::view)
 }
 

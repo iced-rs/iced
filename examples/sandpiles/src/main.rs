@@ -1,3 +1,4 @@
+//! A sandpile simulation rendered on a `Canvas`.
 use iced::mouse;
 use iced::widget::{canvas, column, container, row, slider, text};
 use iced::window;
@@ -8,7 +9,7 @@ use iced::{
 
 use std::collections::{HashMap, HashSet};
 
-pub fn main() -> iced::Result {
+fn main() -> iced::Result {
     iced::application(Sandpiles::new, Sandpiles::update, Sandpiles::view)
         .subscription(Sandpiles::subscription)
         .run()
@@ -61,7 +62,7 @@ impl Sandpiles {
                 self.cache.clear();
             }
             Message::Add(sandfall) => {
-                self.sandfalls.insert(sandfall);
+                let _ = self.sandfalls.insert(sandfall);
                 self.grid.add(sandfall, 1);
             }
             Message::SpeedChanged(speed) => {
@@ -114,24 +115,24 @@ struct Grid {
 }
 
 impl Grid {
-    pub fn new() -> Self {
+    fn new() -> Self {
         Self {
             sand: HashMap::new(),
             saturated: HashSet::new(),
         }
     }
 
-    pub fn add(&mut self, cell: Cell, amount: u32) {
+    fn add(&mut self, cell: Cell, amount: u32) {
         let grains = self.sand.entry(cell).or_default();
 
         *grains += amount;
 
         if *grains >= 4 {
-            self.saturated.insert(cell);
+            let _ = self.saturated.insert(cell);
         }
     }
 
-    pub fn topple(&mut self) -> bool {
+    fn topple(&mut self) -> bool {
         let Some(cell) = self.saturated.iter().next().copied() else {
             return false;
         };
@@ -157,9 +158,9 @@ struct Cell {
 }
 
 impl Cell {
-    pub const ORIGIN: Self = Self { row: 0, column: 0 };
+    const ORIGIN: Self = Self { row: 0, column: 0 };
 
-    pub fn neighbors(self) -> impl Iterator<Item = Cell> {
+    fn neighbors(self) -> impl Iterator<Item = Cell> {
         [(0, -1), (-1, 0), (1, 0), (0, 1)]
             .into_iter()
             .map(move |(i, j)| Cell {

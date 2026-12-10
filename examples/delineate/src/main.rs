@@ -1,10 +1,12 @@
+//! A demonstration of the `selector` API: finding widgets by ID and
+//! reporting their visible bounds, even when nested inside scrollables.
 use iced::event::{self, Event};
 use iced::mouse;
 use iced::widget::{self, column, container, row, scrollable, selector, space, text};
 use iced::window;
 use iced::{Center, Color, Fill, Font, Point, Rectangle, Subscription, Task, Theme, Widget};
 
-pub fn main() -> iced::Result {
+fn main() -> iced::Result {
     iced::application(Example::default, Example::update, Example::view)
         .subscription(Example::subscription)
         .theme(Theme::Dark)

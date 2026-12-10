@@ -1,3 +1,4 @@
+//! Ephemeral toast notifications.
 use iced::event::{self, Event};
 use iced::keyboard;
 use iced::keyboard::key;
@@ -10,7 +11,7 @@ use iced::{Center, Fill, Fit, Subscription, Task, Widget};
 
 use toast::{Status, Toast};
 
-pub fn main() -> iced::Result {
+fn main() -> iced::Result {
     iced::application(App::new, App::update, App::view)
         .subscription(App::subscription)
         .run()

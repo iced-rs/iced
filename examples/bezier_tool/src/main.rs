@@ -1,8 +1,8 @@
-//! This example showcases an interactive `Canvas` for drawing Bézier curves.
+//! An interactive `Canvas` for drawing Bézier curves.
 use iced::widget::{button, container, hover, right};
 use iced::{Theme, Widget};
 
-pub fn main() -> iced::Result {
+fn main() -> iced::Result {
     iced::application(Example::default, Example::update, Example::view)
         .theme(Theme::CatppuccinMocha)
         .run()

@@ -1,3 +1,4 @@
+//! A gallery showcasing different common layouts.
 use iced::border;
 use iced::keyboard;
 use iced::mouse;
@@ -10,7 +11,7 @@ use iced::{
     Subscription, Theme, Widget, color,
 };
 
-pub fn main() -> iced::Result {
+fn main() -> iced::Result {
     iced::application(Layout::default, Layout::update, Layout::view)
         .subscription(Layout::subscription)
         .theme(Layout::theme)

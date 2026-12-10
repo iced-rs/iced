@@ -1,3 +1,4 @@
+//! A window screenshot, with cropping and saving.
 use iced::keyboard;
 use iced::widget::{button, center_y, column, container, image, row, text, text_input};
 use iced::window;

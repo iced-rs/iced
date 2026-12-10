@@ -19,3 +19,6 @@ iced.features = ["image", "debug", "webgl", "fira-sans"]
 
 console_error_panic_hook = "0.1"
 console_log = "1.0"
+
+[lints]
+workspace = true

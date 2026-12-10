@@ -25,3 +25,6 @@ iced_beacon.optional = true
 
 cargo-hot.workspace = true
 cargo-hot.optional = true
+
+[lints]
+workspace = true

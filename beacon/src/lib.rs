@@ -1,3 +1,4 @@
+#![allow(missing_docs)]
 pub use iced_core as core;
 pub use semver::Version;
 
@@ -271,7 +272,7 @@ pub fn run() -> impl Stream<Item = Event> {
                         break;
                     }
                     Err(Error::DecodingFailed(error)) => {
-                        log::warn!("Error decoding beacon output: {error}")
+                        log::warn!("Error decoding beacon output: {error}");
                     }
                 }
             }

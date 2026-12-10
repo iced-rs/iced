@@ -1,16 +1,17 @@
+//! A `slider` widget and a `vertical_slider` widget.
 use iced::widget::{column, container, iced, slider, text, vertical_slider};
 use iced::{Center, Fill, Widget};
 
-pub fn main() -> iced::Result {
+fn main() -> iced::Result {
     iced::run(Slider::update, Slider::view)
 }
 
 #[derive(Debug, Clone)]
-pub enum Message {
+enum Message {
     SliderChanged(u8),
 }
 
-pub struct Slider {
+struct Slider {
     value: u8,
 }
 

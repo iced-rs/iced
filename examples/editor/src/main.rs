@@ -1,3 +1,4 @@
+//! A text editor with file open/save and a theme selector.
 use iced::keyboard;
 use iced::widget::{
     button, center_x, column, container, operation, pick_list, row, space, text, text_editor,
@@ -11,7 +12,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-pub fn main() -> iced::Result {
+fn main() -> iced::Result {
     iced::application(Editor::new, Editor::update, Editor::view)
         .theme(Editor::theme)
         .fonts([include_bytes!("../fonts/icons.ttf").as_slice()])
@@ -223,8 +224,9 @@ impl Editor {
 }
 
 #[derive(Debug, Clone)]
-pub enum Error {
+enum Error {
     DialogClosed,
+    #[allow(dead_code)]
     IoError(io::ErrorKind),
 }
 

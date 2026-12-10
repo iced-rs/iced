@@ -1,9 +1,10 @@
+//! A `scrollable` widget with alignment anchors and scroll operations.
 use iced::widget::{
     button, column, container, operation, progress_bar, radio, row, scrollable, slider, space, text,
 };
 use iced::{Border, Center, Color, Fill, Task, Theme, Widget};
 
-pub fn main() -> iced::Result {
+fn main() -> iced::Result {
     iced::application(
         ScrollableDemo::default,
         ScrollableDemo::update,

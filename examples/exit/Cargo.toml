@@ -6,3 +6,6 @@ publish = false
 
 [dependencies]
 iced.workspace = true
+
+[lints]
+workspace = true

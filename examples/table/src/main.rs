@@ -1,3 +1,4 @@
+//! A `table` widget displaying a list of events.
 use iced::font;
 use iced::time::{Duration, hours, minutes};
 use iced::widget::{
@@ -5,7 +6,7 @@ use iced::widget::{
 };
 use iced::{Center, Fill, Font, Right, Theme, Widget};
 
-pub fn main() -> iced::Result {
+fn main() -> iced::Result {
     iced::application(Table::new, Table::update, Table::view)
         .theme(Theme::CatppuccinMocha)
         .run()

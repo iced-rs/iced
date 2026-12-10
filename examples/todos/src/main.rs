@@ -1,3 +1,4 @@
+//! A todo list application.
 use iced::keyboard;
 use iced::widget::{
     self, Text, button, center, center_x, checkbox, column, container, keyed_column, operation,
@@ -12,7 +13,7 @@ use iced::{
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-pub fn main() -> iced::Result {
+fn main() -> iced::Result {
     #[cfg(not(target_arch = "wasm32"))]
     tracing_subscriber::fmt::init();
 
@@ -120,7 +121,7 @@ impl Todos {
                         Command::none()
                     }
                     Message::TaskMessage(i, TaskMessage::Delete) => {
-                        state.tasks.remove(i);
+                        let _ = state.tasks.remove(i);
 
                         Command::none()
                     }
@@ -293,14 +294,14 @@ struct Task {
 }
 
 #[derive(Debug, Clone, Default)]
-pub enum TaskState {
+enum TaskState {
     #[default]
     Idle,
     Editing,
 }
 
 #[derive(Debug, Clone)]
-pub enum TaskMessage {
+enum TaskMessage {
     Completed(bool),
     Edit,
     DescriptionEdited(String),
@@ -418,7 +419,7 @@ fn view_controls(tasks: &[Task], current_filter: Filter) -> impl Widget<Message>
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
-pub enum Filter {
+enum Filter {
     #[default]
     All,
     Active,

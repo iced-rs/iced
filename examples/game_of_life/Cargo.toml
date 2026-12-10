@@ -13,3 +13,6 @@ itertools = "0.14"
 rustc-hash.workspace = true
 tokio = { workspace = true, features = ["sync"] }
 tracing-subscriber = "0.3"
+
+[lints]
+workspace = true

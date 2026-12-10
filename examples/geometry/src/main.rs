@@ -1,4 +1,4 @@
-//! This example showcases a simple native custom widget that renders using
+//! A simple native custom widget that renders using
 //! arbitrary low-level geometry.
 mod rainbow {
     use iced::advanced::Shell;
@@ -160,7 +160,7 @@ use iced::widget::{center_x, center_y, column, scrollable};
 use iced::{Fit, Never, Widget};
 use rainbow::rainbow;
 
-pub fn main() -> iced::Result {
+fn main() -> iced::Result {
     iced::run((), view)
 }
 

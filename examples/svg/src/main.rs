@@ -1,7 +1,8 @@
+//! An SVG image with an optional color filter.
 use iced::widget::{center, center_x, checkbox, column, svg};
 use iced::{Fill, Widget, color};
 
-pub fn main() -> iced::Result {
+fn main() -> iced::Result {
     iced::run(Tiger::update, Tiger::view)
 }
 
@@ -11,7 +12,7 @@ struct Tiger {
 }
 
 #[derive(Debug, Clone, Copy)]
-pub enum Message {
+enum Message {
     ToggleColorFilter(bool),
 }
 

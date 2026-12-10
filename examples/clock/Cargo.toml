@@ -10,3 +10,6 @@ iced.workspace = true
 iced.features = ["canvas", "tokio", "debug"]
 chrono = "0.4"
 tracing-subscriber = "0.3"
+
+[lints]
+workspace = true

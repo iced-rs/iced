@@ -1,8 +1,9 @@
+//! A Pokédex that fetches data from a remote API.
 use iced::futures;
 use iced::widget::{self, center, column, image, row, text};
 use iced::{Center, Fill, Fit, Right, Task, Widget};
 
-pub fn main() -> iced::Result {
+fn main() -> iced::Result {
     iced::application(Pokedex::new, Pokedex::update, Pokedex::view)
         .title(Pokedex::title)
         .run()
