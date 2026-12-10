@@ -319,7 +319,7 @@ impl Renderer {
                             transformation,
                         } => {
                             let Some(buffer) = raw.buffer.upgrade() else {
-                                return;
+                                continue;
                             };
 
                             let transformation =
@@ -544,6 +544,13 @@ impl core::text::Renderer for Renderer {
     ) {
         let (layer, transformation) = self.layers.current_mut();
         layer.draw_text(text, position, color, clip_bounds, transformation);
+    }
+}
+
+impl graphics::text::Renderer for Renderer {
+    fn fill_raw(&mut self, raw: graphics::text::Raw) {
+        let (layer, transformation) = self.layers.current_mut();
+        layer.draw_text_raw(raw, transformation);
     }
 }
 
