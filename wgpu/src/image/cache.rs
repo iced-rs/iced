@@ -268,11 +268,11 @@ impl Cache {
     pub fn trim(&mut self) {
         #[cfg(feature = "image")]
         {
-            self.receive();
             self.raster.cache.trim(&mut self.atlas, |_bind_group| {
                 #[cfg(not(target_arch = "wasm32"))]
                 self.worker.drop(_bind_group);
             });
+            self.receive();
         }
 
         #[cfg(feature = "svg")]
