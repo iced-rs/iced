@@ -419,6 +419,7 @@ pub fn into_stroke(stroke: &Stroke<'_>) -> kurbo::Stroke {
     kurbo::Stroke {
         width: f64::from(stroke.width),
         start_cap: line_cap,
+        end_cap: line_cap,
         join: match stroke.line_join {
             stroke::LineJoin::Miter => kurbo::Join::Miter,
             stroke::LineJoin::Round => kurbo::Join::Round,
