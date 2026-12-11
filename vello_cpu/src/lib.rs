@@ -72,8 +72,6 @@ impl Renderer {
         viewport: &Viewport,
         background_color: Color,
     ) {
-        use kurbo::Shape;
-
         let scale = kurbo::Affine::scale(f64::from(viewport.scale_factor()));
 
         renderer.set_transform(scale);
@@ -84,7 +82,7 @@ impl Renderer {
 
         for layer in self.layers.iter() {
             renderer.set_transform(scale);
-            renderer.push_clip_path(&into_rect(layer.bounds).to_path(ACCURACY));
+            renderer.push_clip_rect(&into_rect(layer.bounds));
 
             for (quad, background) in &layer.quads {
                 let shadow = quad.shadow;
@@ -145,9 +143,7 @@ impl Renderer {
                 let translation = transformation.translation();
                 let scale = transformation.scale_factor();
 
-                renderer.push_clip_path(
-                    &into_rect(clip_bounds * viewport.scale_factor()).to_path(ACCURACY),
-                );
+                renderer.push_clip_rect(&into_rect(clip_bounds * viewport.scale_factor()));
                 renderer.set_transform(
                     kurbo::Affine::scale(f64::from(viewport.scale_factor() * scale)).pre_translate(
                         kurbo::Vec2 {
@@ -188,10 +184,15 @@ impl Renderer {
                         bounds,
                         clip_bounds,
                     } => {
-                        renderer.push_clip_path(&into_rounded_rect(
-                            *clip_bounds * viewport.scale_factor(),
-                            image.border_radius * viewport.scale_factor(),
-                        ));
+                        if image.border_radius == border::Radius::default() {
+                            renderer
+                                .push_clip_rect(&into_rect(*clip_bounds * viewport.scale_factor()));
+                        } else {
+                            renderer.push_clip_path(&into_rounded_rect(
+                                *clip_bounds * viewport.scale_factor(),
+                                image.border_radius * viewport.scale_factor(),
+                            ));
+                        }
 
                         self.raster
                             .draw(image, *bounds, renderer, viewport.scale_factor());
@@ -204,9 +205,7 @@ impl Renderer {
                         bounds,
                         clip_bounds,
                     } => {
-                        renderer.push_clip_path(
-                            &into_rect(*clip_bounds * viewport.scale_factor()).to_path(ACCURACY),
-                        );
+                        renderer.push_clip_rect(&into_rect(*clip_bounds * viewport.scale_factor()));
 
                         self.vector
                             .draw(svg, *bounds, renderer, viewport.scale_factor());
@@ -233,9 +232,7 @@ impl Renderer {
                             let transformation =
                                 Transformation::scale(viewport.scale_factor()) * *transformation;
 
-                            renderer.push_clip_path(
-                                &into_rect(*clip_bounds * transformation).to_path(ACCURACY),
-                            );
+                            renderer.push_clip_rect(&into_rect(*clip_bounds * transformation));
 
                             self.text.draw_paragraph(
                                 paragraph,
@@ -257,9 +254,7 @@ impl Renderer {
                             let transformation =
                                 Transformation::scale(viewport.scale_factor()) * *transformation;
 
-                            renderer.push_clip_path(
-                                &into_rect(*clip_bounds * transformation).to_path(ACCURACY),
-                            );
+                            renderer.push_clip_rect(&into_rect(*clip_bounds * transformation));
 
                             self.text.draw_editor(
                                 editor,
@@ -288,9 +283,7 @@ impl Renderer {
                             let transformation = Transformation::scale(viewport.scale_factor())
                                 * item.transformation();
 
-                            renderer.push_clip_path(
-                                &into_rect(*clip_bounds * transformation).to_path(ACCURACY),
-                            );
+                            renderer.push_clip_rect(&into_rect(*clip_bounds * transformation));
 
                             self.text.draw_cached(
                                 content,
@@ -321,9 +314,7 @@ impl Renderer {
                             let transformation =
                                 Transformation::scale(viewport.scale_factor()) * *transformation;
 
-                            renderer.push_clip_path(
-                                &into_rect(raw.clip_bounds * transformation).to_path(ACCURACY),
-                            );
+                            renderer.push_clip_rect(&into_rect(raw.clip_bounds * transformation));
 
                             self.text.draw_raw(
                                 &buffer,
