@@ -14,6 +14,7 @@ pub mod clipboard;
 pub mod font;
 pub mod image;
 pub mod keyboard;
+pub mod renderer;
 pub mod system;
 pub mod task;
 pub mod user_interface;
@@ -56,6 +57,9 @@ pub enum Action<T> {
     /// Run a backend action.
     Backend(backend::Action),
 
+    /// Run a renderer action.
+    Renderer(renderer::Action),
+
     /// Produce an event.
     Event {
         /// The [`window::Id`](core::window::Id) of the event.
@@ -93,6 +97,7 @@ impl<T> Action<T> {
             Action::Font(action) => Err(Action::Font(action)),
             Action::Image(action) => Err(Action::Image(action)),
             Action::Backend(action) => Err(Action::Backend(action)),
+            Action::Renderer(action) => Err(Action::Renderer(action)),
             Action::Event { window, event } => Err(Action::Event { window, event }),
             Action::Tick => Err(Action::Tick),
             Action::Reload => Err(Action::Reload),
@@ -121,6 +126,7 @@ where
             }
             Action::Image(action) => write!(f, "Action::Image({action:?})"),
             Action::Backend(action) => write!(f, "Action::Backend({action:?})"),
+            Action::Renderer(action) => write!(f, "Action::Renderer({action:?})"),
             Action::Event { window, event } => write!(
                 f,
                 "Action::Event {{ window: {window:?}, event: {event:?} }}"

@@ -269,6 +269,10 @@ impl<P: Program + 'static> Emulator<P> {
                     // TODO
                     dbg!(action);
                 }
+                runtime::Action::Renderer(action) => {
+                    // TODO
+                    dbg!(action);
+                }
                 runtime::Action::Event { window, event } => {
                     // TODO
                     dbg!(window, event);

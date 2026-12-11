@@ -89,6 +89,14 @@ where
     fn settings(&self) -> renderer::Settings {
         delegate!(self, renderer, renderer.settings())
     }
+
+    fn operate(
+        &mut self,
+        renderer_id: std::any::TypeId,
+        operate: impl FnOnce(&mut dyn std::any::Any),
+    ) {
+        delegate!(self, renderer, renderer.operate(renderer_id, operate));
+    }
 }
 
 impl<A, B> core::text::Renderer for Renderer<A, B>
