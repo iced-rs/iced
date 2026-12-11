@@ -80,7 +80,7 @@ mod numeric_input {
             _state: &mut Self::State,
             event: Event,
             _renderer: &Renderer,
-        ) -> Option<Message> {
+        ) -> impl IntoIterator<Item = Message> {
             match event {
                 Event::IncrementPressed => Some((self.on_change)(Some(
                     self.value.unwrap_or_default().saturating_add(1),

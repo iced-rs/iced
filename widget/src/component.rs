@@ -48,13 +48,13 @@ pub trait Component<'a, Message, Theme = crate::Theme, Renderer = crate::Rendere
 
     /// Processes an [`Event`](Component::Event) and updates the [`Component`] state accordingly.
     ///
-    /// It can produce a `Message` for the parent application.
+    /// It can produce `Message`s for the parent application.
     fn update(
         &self,
         state: &mut Self::State,
         event: Self::Event,
         renderer: &Renderer,
-    ) -> Option<Message>;
+    ) -> impl IntoIterator<Item = Message>;
 
     /// Produces the widgets of the [`Component`], which may trigger an [`Event`](Component::Event)
     /// on user interaction.
@@ -261,8 +261,8 @@ where
         let Internal { state, events } = &mut *internal;
 
         for (event, receipt) in events.drain() {
-            if let Some(message) = self.component.update(state, event, renderer) {
-                shell.forward(message, receipt);
+            for message in self.component.update(state, event, renderer) {
+                shell.forward(message, receipt.clone());
             }
         }
 
@@ -477,8 +477,8 @@ where
         let Internal { state, events } = &mut *internal;
 
         for (event, receipt) in events.drain() {
-            if let Some(message) = self.component.update(state, event, renderer) {
-                shell.forward(message, receipt);
+            for message in self.component.update(state, event, renderer) {
+                shell.forward(message, receipt.clone());
             }
         }
 
