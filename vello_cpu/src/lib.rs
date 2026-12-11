@@ -288,9 +288,9 @@ impl Renderer {
                             let transformation = Transformation::scale(viewport.scale_factor())
                                 * item.transformation();
 
-                            let Some(clip_bounds) = (*clip_bounds * transformation)
-                                .intersection(&(layer.bounds * transformation))
-                            else {
+                            let Some(clip_bounds) = (*clip_bounds * transformation).intersection(
+                                &(layer.bounds * Transformation::scale(viewport.scale_factor())),
+                            ) else {
                                 continue;
                             };
 
@@ -1365,4 +1365,87 @@ fn full_damage(viewport: &Viewport) -> Vec<softbuffer::Rect> {
         viewport,
     )
     .collect()
+}
+
+#[cfg(all(test, feature = "geometry"))]
+mod translated_text_clip {
+    use super::*;
+    use crate::core::{Point, Vector};
+    use crate::graphics::geometry::frame::Backend as _;
+    use crate::graphics::geometry::{Renderer as _, Text};
+    use iced_graphics::core::Renderer as _;
+
+    /// A layer that starts below the top of the window, with a canvas-like
+    /// geometry drawn inside it at the same offset.
+    fn scene() -> Renderer {
+        let mut renderer = Renderer::new(renderer::Settings::default());
+        let canvas = Rectangle {
+            x: 0.0,
+            y: 60.0,
+            width: 100.0,
+            height: 40.0,
+        };
+
+        renderer.start_layer(canvas);
+        renderer.with_translation(Vector::new(canvas.x, canvas.y), |renderer| {
+            let mut frame = geometry::Frame::new(Rectangle::with_size(canvas.size()));
+
+            frame.fill_text(Text {
+                content: String::from("Br"),
+                position: Point::new(10.0, 4.0),
+                size: core::Pixels(24.0),
+                color: Color::BLACK,
+                ..Text::default()
+            });
+
+            renderer.draw_geometry(frame.into_geometry());
+        });
+        renderer.end_layer();
+
+        renderer
+    }
+
+    fn pixel(buffer: &[u8], width: u32, x: u32, y: u32) -> [u8; 4] {
+        let i = ((y * width + x) as usize) * 4;
+        [buffer[i], buffer[i + 1], buffer[i + 2], buffer[i + 3]]
+    }
+
+    fn assert_text_is_visible(scale: f32) {
+        let physical = (100.0 * scale) as u32;
+        let viewport = Viewport::with_physical_size(
+            Size::new(physical, physical),
+            renderer::Scale {
+                window: 1.0,
+                application: scale,
+            },
+        );
+
+        let mut vello = vello_cpu::RenderContext::new(physical as u16, physical as u16);
+        let mut buffer = vec![0; (physical * physical) as usize * 4];
+
+        draw_to_buffer(
+            &mut scene(),
+            &mut vello,
+            &mut vello_cpu::Resources::new(),
+            &viewport,
+            Color::WHITE,
+            &mut buffer,
+            &full_damage(&viewport),
+        );
+
+        // The layer covers y = 60..100 and the text is drawn inside it.
+        let rows = (60.0 * scale) as u32..physical;
+        let ink = rows
+            .flat_map(|y| (0..physical).map(move |x| (x, y)))
+            .filter(|&(x, y)| pixel(&buffer, physical, x, y)[0] < 128)
+            .count();
+
+        assert!(ink > 0, "text was clipped away at scale {scale}");
+    }
+
+    #[test]
+    fn translated_text_is_not_clipped_by_its_own_layer() {
+        assert_text_is_visible(1.0);
+        assert_text_is_visible(2.0);
+    }
 }
