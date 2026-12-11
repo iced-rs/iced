@@ -141,14 +141,18 @@ impl Renderer {
                     continue;
                 };
 
+                let transformation = group.transformation();
+                let translation = transformation.translation();
+                let scale = transformation.scale_factor();
+
                 renderer.push_clip_path(
                     &into_rect(clip_bounds * viewport.scale_factor()).to_path(ACCURACY),
                 );
                 renderer.set_transform(
-                    kurbo::Affine::scale(f64::from(viewport.scale_factor())).pre_translate(
+                    kurbo::Affine::scale(f64::from(viewport.scale_factor() * scale)).pre_translate(
                         kurbo::Vec2 {
-                            x: f64::from(clip_bounds.x),
-                            y: f64::from(clip_bounds.y),
+                            x: f64::from(translation.x),
+                            y: f64::from(translation.y),
                         },
                     ),
                 );
