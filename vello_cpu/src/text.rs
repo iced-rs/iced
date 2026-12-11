@@ -196,7 +196,7 @@ fn draw(
                 transformation.scale_factor(),
             );
 
-            if let Some((pixmap, placement)) = glyph_cache.allocate(
+            if let Some(raster) = glyph_cache.allocate(
                 physical_glyph.cache_key,
                 glyph.color_opt.map(from_color).unwrap_or(color),
                 font_system,
@@ -206,7 +206,7 @@ fn draw(
 
                 renderer.set_paint(vello_cpu::peniko::Brush::Image(
                     vello_cpu::peniko::ImageBrush {
-                        image: vello_cpu::ImageSource::Pixmap(pixmap.clone()),
+                        image: vello_cpu::ImageSource::Pixmap(raster.pixmap.clone()),
                         sampler: vello_cpu::peniko::ImageSampler::new()
                             .with_alpha(opacity)
                             .with_quality(vello_cpu::peniko::ImageQuality::Low),
@@ -214,8 +214,8 @@ fn draw(
                 ));
 
                 let position = Point {
-                    x: physical_glyph.x as f32 + placement.left as f32,
-                    y: physical_glyph.y as f32 - placement.top as f32
+                    x: physical_glyph.x as f32 + raster.placement.left as f32,
+                    y: physical_glyph.y as f32 - raster.placement.top as f32
                         + run.line_y * transformation.scale_factor(),
                 }
                 .round();
@@ -228,8 +228,8 @@ fn draw(
                 renderer.fill_rect(&crate::into_rect(Rectangle {
                     x: 0.0,
                     y: 0.0,
-                    width: f32::from(pixmap.width()),
-                    height: f32::from(pixmap.height()),
+                    width: f32::from(raster.pixmap.width()),
+                    height: f32::from(raster.pixmap.height()),
                 }));
 
                 renderer.reset_transform();
@@ -246,13 +246,16 @@ fn from_color(color: cosmic_text::Color) -> Color {
 
 #[derive(Debug)]
 struct GlyphCache {
-    entries: FxHashMap<
-        (cosmic_text::CacheKey, [u8; 3]),
-        (Arc<vello_cpu::Pixmap>, cosmic_text::Placement),
-    >,
+    entries: FxHashMap<(cosmic_text::CacheKey, [u8; 3]), Option<Glyph>>,
     recently_used: FxHashSet<(cosmic_text::CacheKey, [u8; 3])>,
     trim_count: usize,
     swash: cosmic_text::SwashCache,
+}
+
+#[derive(Debug, Clone)]
+struct Glyph {
+    pixmap: Arc<vello_cpu::Pixmap>,
+    placement: cosmic_text::Placement,
 }
 
 impl GlyphCache {
@@ -273,96 +276,104 @@ impl GlyphCache {
         cache_key: cosmic_text::CacheKey,
         color: Color,
         font_system: &mut cosmic_text::FontSystem,
-    ) -> Option<(&Arc<vello_cpu::Pixmap>, cosmic_text::Placement)> {
+    ) -> Option<&Glyph> {
         // The pixmap is baked at full opacity; translucency is
         // applied downstream during sampling
         let color = crate::into_color(color).with_alpha(1.0).premultiply();
         let vello_cpu::color::PremulRgba8 { r, g, b, .. } = color.to_rgba8();
         let key = (cache_key, [r, g, b]);
 
-        if let hash_map::Entry::Vacant(entry) = self.entries.entry(key) {
-            // TODO: Outline support
-            let image = self.swash.get_image_uncached(font_system, cache_key)?;
+        match self.entries.entry(key) {
+            hash_map::Entry::Vacant(entry) => {
+                // TODO: Outline support
+                let image = self.swash.get_image_uncached(font_system, cache_key)?;
+                let _ = self.recently_used.insert(key);
 
-            let width = image.placement.width as u16;
-            let height = image.placement.height as u16;
+                let width = image.placement.width as u16;
+                let height = image.placement.height as u16;
 
-            if width == 0 || height == 0 {
-                return None;
-            }
+                if width == 0 || height == 0 {
+                    let _ = entry.insert(None);
+                    return None;
+                }
 
-            let mut buffer = vello_cpu::Pixmap::new(width, height);
+                let mut buffer = vello_cpu::Pixmap::new(width, height);
 
-            match image.content {
-                cosmic_text::SwashContent::Mask => {
-                    let mut i = 0;
+                match image.content {
+                    cosmic_text::SwashContent::Mask => {
+                        let mut i = 0;
 
-                    for y in 0..height {
-                        for x in 0..width {
-                            buffer.set_pixel(
-                                x,
-                                y,
-                                color
-                                    .multiply_alpha(f32::from(image.data[i]) / 255.0)
+                        for y in 0..height {
+                            for x in 0..width {
+                                buffer.set_pixel(
+                                    x,
+                                    y,
+                                    color
+                                        .multiply_alpha(f32::from(image.data[i]) / 255.0)
+                                        .to_rgba8(),
+                                );
+
+                                i += 1;
+                            }
+                        }
+                    }
+                    cosmic_text::SwashContent::SubpixelMask => {
+                        let mut i = 0;
+
+                        for y in 0..height {
+                            for x in 0..width {
+                                let r = u32::from(image.data[i]);
+                                let g = u32::from(image.data[i + 1]);
+                                let b = u32::from(image.data[i + 2]);
+                                let coverage = (r + g + b) / 3;
+
+                                buffer.set_pixel(
+                                    x,
+                                    y,
+                                    color.multiply_alpha(coverage as f32 / 255.0).to_rgba8(),
+                                );
+
+                                i += 4;
+                            }
+                        }
+                    }
+                    cosmic_text::SwashContent::Color => {
+                        let mut i = 0;
+
+                        for y in 0..height {
+                            for x in 0..width {
+                                buffer.set_pixel(
+                                    x,
+                                    y,
+                                    vello_cpu::color::AlphaColor::from_rgba8(
+                                        image.data[i + 2],
+                                        image.data[i + 1],
+                                        image.data[i],
+                                        image.data[i + 3],
+                                    )
+                                    .premultiply()
                                     .to_rgba8(),
-                            );
+                                );
 
-                            i += 1;
+                                i += 4;
+                            }
                         }
                     }
                 }
-                cosmic_text::SwashContent::SubpixelMask => {
-                    let mut i = 0;
 
-                    for y in 0..height {
-                        for x in 0..width {
-                            let r = u32::from(image.data[i]);
-                            let g = u32::from(image.data[i + 1]);
-                            let b = u32::from(image.data[i + 2]);
-                            let coverage = (r + g + b) / 3;
-
-                            buffer.set_pixel(
-                                x,
-                                y,
-                                color.multiply_alpha(coverage as f32 / 255.0).to_rgba8(),
-                            );
-
-                            i += 4;
-                        }
-                    }
-                }
-                cosmic_text::SwashContent::Color => {
-                    let mut i = 0;
-
-                    for y in 0..height {
-                        for x in 0..width {
-                            buffer.set_pixel(
-                                x,
-                                y,
-                                vello_cpu::color::AlphaColor::from_rgba8(
-                                    image.data[i + 2],
-                                    image.data[i + 1],
-                                    image.data[i],
-                                    image.data[i + 3],
-                                )
-                                .premultiply()
-                                .to_rgba8(),
-                            );
-
-                            i += 4;
-                        }
-                    }
-                }
+                entry
+                    .insert(Some(Glyph {
+                        pixmap: Arc::new(buffer),
+                        placement: image.placement,
+                    }))
+                    .as_ref()
             }
+            hash_map::Entry::Occupied(entry) => {
+                let _ = self.recently_used.insert(key);
 
-            let _ = entry.insert((Arc::new(buffer), image.placement));
+                entry.into_mut().as_ref()
+            }
         }
-
-        let _ = self.recently_used.insert(key);
-
-        self.entries
-            .get(&key)
-            .map(|(buffer, placement)| (buffer, *placement))
     }
 
     pub fn trim(&mut self) {
