@@ -218,7 +218,11 @@ where
     fn layout(&mut self, tree: &mut widget::Tree, renderer: &Renderer, limits: &layout::Limits) {
         let metrics = tree.state.downcast_mut::<Metrics>();
         let columns = self.columns.len();
-        let rows = self.cells.len() / columns;
+        let rows = if columns == 0 {
+            0
+        } else {
+            self.cells.len() / columns
+        };
 
         let limits = limits.width(self.width).height(self.height);
         let available = limits.max;
