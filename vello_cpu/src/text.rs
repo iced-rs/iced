@@ -187,7 +187,6 @@ fn draw(
 ) {
     let position = position * transformation;
 
-    let mut swash = cosmic_text::SwashCache::new();
     let scroll = buffer.scroll();
 
     for run in buffer.layout_runs() {
@@ -201,7 +200,6 @@ fn draw(
                 physical_glyph.cache_key,
                 glyph.color_opt.map(from_color).unwrap_or(color),
                 font_system,
-                &mut swash,
             ) {
                 let opacity =
                     color.a * glyph.color_opt.map(|c| c.a() as f32 / 255.0).unwrap_or(1.0);
@@ -246,7 +244,7 @@ fn from_color(color: cosmic_text::Color) -> Color {
     Color::from_rgba8(r, g, b, a as f32 / 255.0)
 }
 
-#[derive(Debug, Clone, Default)]
+#[derive(Debug)]
 struct GlyphCache {
     entries: FxHashMap<
         (cosmic_text::CacheKey, [u8; 3]),
@@ -254,6 +252,7 @@ struct GlyphCache {
     >,
     recently_used: FxHashSet<(cosmic_text::CacheKey, [u8; 3])>,
     trim_count: usize,
+    swash: cosmic_text::SwashCache,
 }
 
 impl GlyphCache {
@@ -261,7 +260,12 @@ impl GlyphCache {
     const CAPACITY_LIMIT: usize = 16 * 1024;
 
     fn new() -> Self {
-        GlyphCache::default()
+        GlyphCache {
+            entries: FxHashMap::default(),
+            recently_used: FxHashSet::default(),
+            trim_count: 0,
+            swash: cosmic_text::SwashCache::new(),
+        }
     }
 
     fn allocate(
@@ -269,7 +273,6 @@ impl GlyphCache {
         cache_key: cosmic_text::CacheKey,
         color: Color,
         font_system: &mut cosmic_text::FontSystem,
-        swash: &mut cosmic_text::SwashCache,
     ) -> Option<(&Arc<vello_cpu::Pixmap>, cosmic_text::Placement)> {
         // The pixmap is baked at full opacity; translucency is
         // applied downstream during sampling
@@ -279,7 +282,7 @@ impl GlyphCache {
 
         if let hash_map::Entry::Vacant(entry) = self.entries.entry(key) {
             // TODO: Outline support
-            let image = swash.get_image_uncached(font_system, cache_key)?;
+            let image = self.swash.get_image_uncached(font_system, cache_key)?;
 
             let width = image.placement.width as u16;
             let height = image.placement.height as u16;

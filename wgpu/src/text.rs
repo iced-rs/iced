@@ -114,6 +114,7 @@ impl Storage {
         encoder: &mut wgpu::CommandEncoder,
         format: wgpu::TextureFormat,
         state: &cryoglyph::Cache,
+        swash: &mut cryoglyph::SwashCache,
         cache: &Cache,
         new_transformation: Transformation,
         bounds: Rectangle,
@@ -151,6 +152,7 @@ impl Storage {
                             queue,
                             viewport,
                             encoder,
+                            swash,
                             &mut upload.renderer,
                             &mut group.atlas,
                             &mut upload.buffer_cache,
@@ -187,6 +189,7 @@ impl Storage {
                         queue,
                         viewport,
                         encoder,
+                        swash,
                         &mut renderer,
                         &mut group.atlas,
                         &mut buffer_cache,
@@ -297,17 +300,23 @@ impl Pipeline {
     }
 }
 
-#[derive(Default)]
 pub struct State {
     renderers: Vec<cryoglyph::TextRenderer>,
     prepare_layer: usize,
     cache: BufferCache,
     storage: Storage,
+    swash: cryoglyph::SwashCache,
 }
 
 impl State {
     pub fn new() -> Self {
-        Self::default()
+        Self {
+            renderers: Vec::new(),
+            prepare_layer: 0,
+            cache: BufferCache::new(),
+            swash: cryoglyph::SwashCache::new(),
+            storage: Storage::default(),
+        }
     }
 
     pub fn prepare(
@@ -344,6 +353,7 @@ impl State {
                         queue,
                         &viewport.0,
                         encoder,
+                        &mut self.swash,
                         renderer,
                         &mut atlas,
                         &mut self.cache,
@@ -374,6 +384,7 @@ impl State {
                         encoder,
                         pipeline.format,
                         &pipeline.cache,
+                        &mut self.swash,
                         cache,
                         layer_transformation * *transformation,
                         layer_bounds * layer_transformation,
@@ -435,6 +446,7 @@ fn prepare(
     queue: &wgpu::Queue,
     viewport: &cryoglyph::Viewport,
     encoder: &mut wgpu::CommandEncoder,
+    swash: &mut cryoglyph::SwashCache,
     renderer: &mut cryoglyph::TextRenderer,
     atlas: &mut cryoglyph::TextAtlas,
     buffer_cache: &mut BufferCache,
@@ -648,6 +660,6 @@ fn prepare(
         atlas,
         viewport,
         text_areas,
-        &mut cryoglyph::SwashCache::new(),
+        swash,
     )
 }
