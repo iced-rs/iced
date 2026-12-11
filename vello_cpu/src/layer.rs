@@ -1,5 +1,5 @@
 use crate::core::renderer::Quad;
-use crate::core::{self, Background, Color, Point, Rectangle, Svg, Transformation};
+use crate::core::{self, Background, Border, Color, Point, Rectangle, Shadow, Svg, Transformation};
 use crate::graphics::damage;
 use crate::graphics::layer;
 use crate::graphics::text::{Editor, Paragraph, Text};
@@ -25,11 +25,24 @@ pub struct Layer {
 impl Layer {
     pub fn draw_quad(
         &mut self,
-        mut quad: Quad,
+        quad: Quad,
         background: Background,
         transformation: Transformation,
     ) {
-        quad.bounds = quad.bounds * transformation;
+        let quad = Quad {
+            bounds: quad.bounds * transformation,
+            border: Border {
+                radius: quad.border.radius * transformation.scale_factor(),
+                ..quad.border
+            },
+            shadow: Shadow {
+                offset: quad.shadow.offset * transformation.scale_factor(),
+                blur_radius: quad.shadow.blur_radius * transformation.scale_factor(),
+                ..quad.shadow
+            },
+            snap: quad.snap,
+        };
+
         self.quads.push((quad, background));
     }
 
