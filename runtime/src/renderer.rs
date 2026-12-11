@@ -2,72 +2,44 @@
 
 use crate::core::renderer::operation::Operation;
 use crate::core::window;
-use crate::futures::futures::channel::mpsc::Sender;
 use crate::{Task, task};
 
-use std::any::{Any, TypeId};
+use std::any::{self, Any};
 use std::fmt;
 
 /// A renderer Action.
-#[derive(Debug)]
 pub enum Action {
     /// Run a renderer operation.
-    Operation(BoxOperation),
+    Operation(any::TypeId, Box<dyn Fn(window::Id, &mut dyn Any) + Send>),
+}
+
+impl fmt::Debug for Action {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Operation(arg0, _) => f
+                .debug_tuple("Operation")
+                .field(arg0)
+                .field(&"...")
+                .finish(),
+        }
+    }
 }
 
 /// Returns a [`Task`] that performs the given [`Operation`] in the application.
 ///
 /// If the application's renderer doesn't match [`Operation::Renderer`], the task will not return anything.
 pub fn operate<O: Operation>(operation: O) -> Task<O::Output> {
-    task::channel(|sender| crate::Action::Renderer(Action::Operation(erase(operation, sender))))
-}
-
-/// A type erased [`Operation`].
-pub struct BoxOperation(Box<dyn Erased>);
-
-impl fmt::Debug for BoxOperation {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_tuple("BoxOperation").field(&"...").finish()
-    }
-}
-
-impl BoxOperation {
-    /// Perform the operation.
-    pub fn perform(&self, window_id: window::Id, renderer: &mut dyn Any) {
-        self.0.perform(window_id, renderer);
-    }
-
-    /// The type the operation accesses.
-    pub fn id(&self) -> TypeId {
-        self.0.id()
-    }
-}
-
-fn erase<O: Operation>(operation: O, sender: Sender<O::Output>) -> BoxOperation {
-    BoxOperation(Box::new(BlackBox { operation, sender }))
-}
-
-struct BlackBox<O: Operation> {
-    operation: O,
-    sender: Sender<O::Output>,
-}
-
-impl<O: Operation> Erased for BlackBox<O> {
-    fn perform(&self, window_id: window::Id, renderer: &mut dyn Any) {
-        if let Some(output) = renderer
-            .downcast_mut::<O::Renderer>()
-            .and_then(|renderer| self.operation.perform(window_id, renderer))
-        {
-            let _ = self.sender.clone().try_send(output);
-        };
-    }
-
-    fn id(&self) -> TypeId {
-        TypeId::of::<O::Renderer>()
-    }
-}
-
-trait Erased: Send + 'static {
-    fn perform(&self, window_id: window::Id, renderer: &mut dyn Any);
-    fn id(&self) -> TypeId;
+    task::channel(|sender| {
+        crate::Action::Renderer(Action::Operation(
+            any::TypeId::of::<O::Renderer>(),
+            Box::new(move |window_id, renderer| {
+                if let Some(output) = renderer
+                    .downcast_mut::<O::Renderer>()
+                    .and_then(|renderer| operation.perform(window_id, renderer))
+                {
+                    let _ = sender.clone().try_send(output);
+                };
+            }),
+        ))
+    })
 }

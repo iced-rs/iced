@@ -1771,11 +1771,11 @@ fn run_action<'a, P, C>(
             use crate::runtime::renderer;
 
             match action {
-                renderer::Action::Operation(operation) => {
+                renderer::Action::Operation(renderer_id, operate) => {
                     for (window_id, window) in window_manager.iter_mut() {
                         window
                             .renderer
-                            .operate(operation.id(), |any| operation.perform(window_id, any));
+                            .operate(renderer_id, |any| operate(window_id, any));
                     }
                 }
             }
