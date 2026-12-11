@@ -1135,7 +1135,7 @@ checksum = "460fbee9c2c2f33933d720630a6a0bac33ba7053db5344fac858d4b8952d77d5"
 [[package]]
 name = "cryoglyph"
 version = "0.1.0"
-source = "git+https://github.com/iced-rs/cryoglyph.git?rev=cf38ed5ea0cfe95270b31ced2910560a7fcc5003#cf38ed5ea0cfe95270b31ced2910560a7fcc5003"
+source = "git+https://github.com/iced-rs/cryoglyph.git?rev=17d6afa0e38909f27e0188c62eb32713209fcb6a#17d6afa0e38909f27e0188c62eb32713209fcb6a"
 dependencies = [
  "cosmic-text",
  "etagere",
