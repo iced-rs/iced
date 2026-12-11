@@ -16,6 +16,8 @@ mod vector;
 #[cfg(feature = "geometry")]
 mod geometry;
 
+pub use layer::Layer;
+
 use crate::core::backend;
 use crate::core::border;
 use crate::core::gradient;
