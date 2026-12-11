@@ -146,6 +146,10 @@ pub fn load(handle: &image::Handle) -> Result<Buffer, image::Error> {
         } => (*width, *height, pixels.clone()),
     };
 
+    if width == 0 || height == 0 {
+        return Err(image::Error::Empty);
+    }
+
     if let Some(image) = ::image::ImageBuffer::from_raw(width, height, pixels) {
         Ok(image)
     } else {
@@ -162,5 +166,19 @@ fn to_error(error: ::image::ImageError) -> image::Error {
     match error {
         ::image::ImageError::IoError(error) => image::Error::Inaccessible(Arc::new(error)),
         error => image::Error::Invalid(Arc::new(error)),
+    }
+}
+
+#[cfg(all(test, feature = "image"))]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn load_rejects_empty_rgba() {
+        for (width, height) in [(0, 0), (0, 4), (4, 0)] {
+            let handle = image::Handle::from_rgba(width, height, Vec::<u8>::new());
+
+            assert!(matches!(load(&handle), Err(image::Error::Empty)));
+        }
     }
 }
