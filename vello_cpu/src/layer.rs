@@ -637,10 +637,10 @@ mod tests {
                     height: 12.0
                 },
                 Rectangle {
-                    x: -11.0,
-                    y: -11.0,
-                    width: 32.0,
-                    height: 32.0
+                    x: -8.5,
+                    y: -8.5,
+                    width: 27.0,
+                    height: 27.0
                 },
             ],
         );

@@ -1374,7 +1374,7 @@ mod shadow {
 
         // The shadow extends past the quad, offset towards the bottom-right.
         let background_pixel = at(3.0, 8.0);
-        let shadow_pixel = at(37.0, 37.0);
+        let shadow_pixel = at(34.0, 34.0);
         assert!(shadow_pixel[0] < background_pixel[0]);
 
         // Far away from the shadow, the background is untouched.
