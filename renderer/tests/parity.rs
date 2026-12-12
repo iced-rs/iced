@@ -53,8 +53,8 @@ fn scenes() -> Vec<Scene> {
             quad: quad(fractional),
             background: Background::Color(Color::from_rgb(1.0, 0.0, 0.0)),
             budget: Budget {
-                pixels: 88,
-                deviation: 22_476,
+                pixels: 0,
+                deviation: 948,
             },
         },
         Scene {
@@ -81,8 +81,8 @@ fn scenes() -> Vec<Scene> {
             },
             background: white,
             budget: Budget {
-                pixels: 160,
-                deviation: 65_698,
+                pixels: 157,
+                deviation: 47_058,
             },
         },
         Scene {
@@ -97,8 +97,8 @@ fn scenes() -> Vec<Scene> {
             },
             background: Background::Color(Color::from_rgba(1.0, 1.0, 1.0, 0.5)),
             budget: Budget {
-                pixels: 106,
-                deviation: 142_582,
+                pixels: 138,
+                deviation: 47_500,
             },
         },
         Scene {
@@ -113,8 +113,8 @@ fn scenes() -> Vec<Scene> {
             },
             background: white,
             budget: Budget {
-                pixels: 345,
-                deviation: 157_262,
+                pixels: 0,
+                deviation: 107_941,
             },
         },
     ]

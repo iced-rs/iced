@@ -48,4 +48,4 @@ futures = { workspace = true, features = ["executor"] }
 
 [[test]]
 name = "parity"
-required-features = ["wgpu", "vello-cpu", "x11"]
+required-features = ["wgpu", "vello-cpu", "x11", "web-colors"]
