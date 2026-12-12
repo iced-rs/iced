@@ -43,6 +43,7 @@ log.workspace = true
 thiserror.workspace = true
 
 [dev-dependencies]
+image = { workspace = true, features = ["png"] }
 futures = { workspace = true, features = ["executor"] }
 
 [[test]]

@@ -2361,6 +2361,7 @@ dependencies = [
  "iced_graphics",
  "iced_vello_cpu",
  "iced_wgpu",
+ "image",
  "log",
  "thiserror 2.0.21",
 ]

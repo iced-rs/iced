@@ -8,10 +8,13 @@ use iced_renderer::core::{
 };
 
 use futures::executor::block_on;
+use std::path::{Path, PathBuf};
 
 const LOGICAL: f32 = 100.0;
 const SCALES: [f32; 6] = [1.0, 1.25, 1.33, 1.5, 1.67, 2.0];
 const THRESHOLD: u8 = 64;
+const AMPLIFY: u32 = 8;
+const GAP: u32 = 8;
 
 struct Budget {
     pixels: u32,
@@ -26,13 +29,6 @@ struct Scene {
 }
 
 const BACKGROUND: Color = Color::WHITE;
-
-fn quad(bounds: Rectangle) -> Quad {
-    Quad {
-        bounds,
-        ..Default::default()
-    }
-}
 
 fn scenes() -> Vec<Scene> {
     let fractional = Rectangle::new(Point::new(10.25, 10.25), Size::new(20.5, 20.5));
@@ -124,6 +120,84 @@ fn scenes() -> Vec<Scene> {
     ]
 }
 
+#[test]
+fn quad_parity() {
+    let settings = core::renderer::Settings::default();
+
+    let mut cpu = block_on(<iced_vello_cpu::Renderer as Headless>::new(
+        settings,
+        &Backend::from("vello-cpu"),
+    ))
+    .expect("vello-cpu renderer");
+
+    let Some(mut gpu) = block_on(<iced_wgpu::Renderer as Headless>::new(
+        settings,
+        &Backend::from("wgpu"),
+    )) else {
+        eprintln!("skipping: no wgpu adapter");
+        return;
+    };
+
+    let mut total_pixels = 0;
+    let mut total_deviation = 0;
+    let mut failures = Vec::new();
+
+    for scene in scenes() {
+        let mut shots = Vec::new();
+        let mut pixels = 0;
+        let mut scene_deviation = 0;
+
+        for scale in SCALES {
+            let cpu_shot = render(&mut cpu, &scene, scale);
+            let gpu_shot = render(&mut gpu, &scene, scale);
+
+            let side = physical(scale).width * physical(scale).height;
+            let different = differing(&cpu_shot, &gpu_shot) as u32;
+            let deviated = deviation(&cpu_shot, &gpu_shot);
+
+            println!(
+                "{} at {scale}x: {different}/{side} pixels differ, deviation {deviated}",
+                scene.name
+            );
+
+            shots.push((scale, cpu_shot, gpu_shot));
+            pixels += different;
+            scene_deviation += deviated;
+        }
+
+        let scales = SCALES.len();
+        let budget_pixels = scene.budget.pixels * scales as u32;
+        let budget_deviation = scene.budget.deviation * scales as u64;
+
+        if pixels > budget_pixels || scene_deviation > budget_deviation {
+            let dir = write_shots(&scene, &shots);
+
+            failures.push(format!(
+                "{}: {pixels} differing pixels (budget {budget_pixels}), deviation {scene_deviation} (budget {budget_deviation}), side by sides in {}",
+                scene.name, dir.display()
+            ));
+        }
+
+        total_pixels += pixels;
+        total_deviation += scene_deviation;
+    }
+
+    println!("total differing pixels: {total_pixels}, total deviation: {total_deviation}");
+
+    assert!(
+        failures.is_empty(),
+        "parity budgets exceeded:\n{}",
+        failures.join("\n")
+    );
+}
+
+fn quad(bounds: Rectangle) -> Quad {
+    Quad {
+        bounds,
+        ..Default::default()
+    }
+}
+
 fn physical(scale: f32) -> Size<u32> {
     let side = (LOGICAL * scale) as u32;
 
@@ -154,67 +228,91 @@ fn deviation(a: &[u8], b: &[u8]) -> u64 {
         .sum()
 }
 
-#[test]
-fn quad_parity() {
-    let settings = core::renderer::Settings::default();
+fn put(out: &mut [u8], width: u32, y: u32, column: u32, rgb: [u8; 3]) {
+    let offset = ((y * width + column) as usize) * 3;
 
-    let mut cpu = block_on(<iced_vello_cpu::Renderer as Headless>::new(
-        settings,
-        &Backend::from("vello-cpu"),
-    ))
-    .expect("vello-cpu renderer");
+    out[offset..offset + 3].copy_from_slice(&rgb);
+}
 
-    let Some(mut gpu) = block_on(<iced_wgpu::Renderer as Headless>::new(
-        settings,
-        &Backend::from("wgpu"),
-    )) else {
-        eprintln!("skipping: no wgpu adapter");
-        return;
-    };
+fn compose(reference: &[u8], candidate: &[u8], side: u32) -> Vec<u8> {
+    let width = side * 3 + GAP * 2;
+    let mut out = vec![24u8; (width * side) as usize * 3];
 
-    let mut total_pixels = 0;
-    let mut total_deviation = 0;
+    for y in 0..side {
+        for x in 0..side {
+            let index = ((y * side + x) as usize) * 4;
 
-    for scene in scenes() {
-        let mut pixels = 0;
-        let mut scene_deviation = 0;
-
-        for scale in SCALES {
-            let cpu_shot = render(&mut cpu, &scene, scale);
-            let gpu_shot = render(&mut gpu, &scene, scale);
-
-            let side = physical(scale).width * physical(scale).height;
-            let different = differing(&cpu_shot, &gpu_shot) as u32;
-            let deviated = deviation(&cpu_shot, &gpu_shot);
-
-            println!(
-                "{} at {scale}x: {different}/{side} pixels differ, deviation {deviated}",
-                scene.name
+            put(
+                &mut out,
+                width,
+                y,
+                x,
+                [reference[index], reference[index + 1], reference[index + 2]],
+            );
+            put(
+                &mut out,
+                width,
+                y,
+                side + GAP + x,
+                [candidate[index], candidate[index + 1], candidate[index + 2]],
             );
 
-            pixels += different;
-            scene_deviation += deviated;
+            let difference: [u8; 3] = (0..3)
+                .map(|channel| {
+                    ((u32::from(reference[index + channel].abs_diff(candidate[index + channel]))
+                        * AMPLIFY)
+                        .min(255)) as u8
+                })
+                .collect::<Vec<u8>>()
+                .try_into()
+                .unwrap();
+
+            let exceeds = (0..4).any(|channel| {
+                reference[index + channel].abs_diff(candidate[index + channel]) > THRESHOLD
+            });
+
+            put(
+                &mut out,
+                width,
+                y,
+                side * 2 + GAP * 2 + x,
+                if exceeds { [255, 0, 0] } else { difference },
+            );
         }
-
-        let scales = SCALES.len();
-        let budget_pixels = scene.budget.pixels * scales as u32;
-        let budget_deviation = scene.budget.deviation * scales as u64;
-
-        assert!(
-            pixels <= budget_pixels,
-            "{}: {pixels} differing pixels over {SCALES:?}, budget {budget_pixels}",
-            scene.name
-        );
-
-        assert!(
-            scene_deviation <= budget_deviation,
-            "{}: deviation {scene_deviation} over {SCALES:?}, budget {budget_deviation}",
-            scene.name
-        );
-
-        total_pixels += pixels;
-        total_deviation += scene_deviation;
     }
 
-    println!("total differing pixels: {total_pixels}, total deviation: {total_deviation}");
+    out
+}
+
+fn shots_dir() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("target")
+        .join("parity")
+}
+
+fn write_shots(scene: &Scene, shots: &[(f32, Vec<u8>, Vec<u8>)]) -> PathBuf {
+    let dir = shots_dir();
+
+    std::fs::create_dir_all(&dir).expect("create the shots directory");
+
+    let mut paths = Vec::new();
+
+    for (scale, cpu, gpu) in shots {
+        let side = physical(*scale).width;
+        let composed = compose(gpu, cpu, side);
+        let path = dir.join(format!("{}_{}.png", scene.name.replace(' ', "-"), scale));
+
+        image::save_buffer(
+            &path,
+            &composed,
+            side * 3 + GAP * 2,
+            side,
+            image::ColorType::Rgb8,
+        )
+        .expect("save the shot");
+
+        paths.push(path);
+    }
+
+    dir
 }
