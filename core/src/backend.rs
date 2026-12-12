@@ -6,9 +6,22 @@ use std::fmt;
 ///
 /// You can override the default strategy by setting the `ICED_BACKEND` environment variable.
 ///
-/// If you are using the default renderer, the available options are:
+/// The generic available options are:
+///   - `best` to auto-detect the best available [`Backend`].
+///   - `hardware` for the best available [`Api`].
+///   - `vulkan` for the Vulkan [`Api`].
+///   - `metal` for the Metal [`Api`].
+///   - `d3d12`, `dx12`, `directx12`, or `directx` for the Direct3D-12 [`Api`].
+///   - `gl` or `opengl` for the OpenGL [`Api`].
+///   - `webgpu` for the WebGPU [`Api`].
+///   - `software` for any software-based backend.
+///
+/// If you are using the default renderer, the available custom options are:
 ///   - `wgpu` for the hardware accelerated backend.
 ///   - `vello-cpu` for the software-based backend.
+///
+/// Names are case-insensitive. Any other name is kept as a [`Custom`](Self::Custom)
+/// backend.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Backend {
     /// Auto-detect and choose the best available [`Backend`].
@@ -34,6 +47,15 @@ impl Backend {
         Self::Software,
     ];
 
+    /// Reads a backend from the given environment variable.
+    ///
+    /// Returns [`None`] if the variable is unset.
+    ///
+    /// See [`Backend`] for all the available options.
+    pub fn from_env(variable: &str) -> Option<Self> {
+        env::var(variable).ok().map(Self::from)
+    }
+
     /// Returns true if the [`Backend`] is [`Backend::Hardware`].
     pub fn hardware(&self) -> Option<Api> {
         match self {
@@ -57,15 +79,31 @@ impl Backend {
     }
 }
 
+impl Default for Backend {
+    fn default() -> Self {
+        Self::from_env("ICED_BACKEND").unwrap_or(Self::Best)
+    }
+}
+
 impl From<String> for Backend {
     fn from(backend: String) -> Self {
-        Self::Custom(backend)
+        Self::from(backend.as_str())
     }
 }
 
 impl From<&str> for Backend {
     fn from(backend: &str) -> Self {
-        Self::Custom(backend.to_owned())
+        match backend.to_ascii_lowercase().as_str() {
+            "best" => Self::Best,
+            "software" => Self::Software,
+            "hardware" => Self::Hardware(Api::Best),
+            "vulkan" => Self::Hardware(Api::Vulkan),
+            "metal" => Self::Hardware(Api::Metal),
+            "d3d12" | "dx12" | "directx12" | "directx" => Self::Hardware(Api::DirectX12),
+            "gl" | "opengl" => Self::Hardware(Api::OpenGL),
+            "webgpu" => Self::Hardware(Api::WebGPU),
+            backend => Self::Custom(backend.to_owned()),
+        }
     }
 }
 
@@ -96,16 +134,6 @@ pub enum Api {
     OpenGL,
     /// WebGPU (Web Browser)
     WebGPU,
-}
-
-impl Default for Backend {
-    fn default() -> Self {
-        let Ok(backend) = env::var("ICED_BACKEND") else {
-            return Self::Best;
-        };
-
-        Self::Custom(backend.to_owned())
-    }
 }
 
 impl fmt::Display for Api {

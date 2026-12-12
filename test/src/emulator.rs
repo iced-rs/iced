@@ -95,13 +95,12 @@ impl<P: Program + 'static> Emulator<P> {
 
         // TODO: Error handling
         let executor = P::Executor::new().expect("Create emulator executor");
-
-        let backend = std::env::var("ICED_TEST_BACKEND").ok();
+        let backend = Backend::from_env("ICED_TEST_BACKEND").unwrap_or_default();
 
         let renderer = executor
             .block_on(P::Renderer::new(
                 renderer::Settings::from(&settings),
-                &backend.map(Backend::Custom).unwrap_or(Backend::Best),
+                &backend,
             ))
             .expect("Create emulator renderer");
 

@@ -17,7 +17,6 @@ use crate::selector::Bounded;
 use crate::{Error, Selector};
 
 use std::borrow::Cow;
-use std::env;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -64,7 +63,7 @@ where
         }
 
         let mut renderer = {
-            let backend = env::var("ICED_TEST_BACKEND").ok();
+            let backend = Backend::from_env("ICED_TEST_BACKEND").unwrap_or_default();
 
             crate::futures::futures::executor::block_on(Renderer::new(
                 core::renderer::Settings {
@@ -73,7 +72,7 @@ where
                     line_height: settings.line_height,
                     metrics_hinting: settings.metrics_hinting,
                 },
-                &backend.map(Backend::Custom).unwrap_or(Backend::Best),
+                &backend,
             ))
             .expect("Create new headless renderer")
         };
