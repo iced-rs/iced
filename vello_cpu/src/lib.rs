@@ -53,6 +53,9 @@ impl Renderer {
     }
 
     pub fn with_shell(settings: renderer::Settings, shell: graphics::Shell) -> Self {
+        #[cfg(not(feature = "image"))]
+        let _ = shell;
+
         Self {
             settings,
             layers: layer::Stack::new(),
@@ -481,6 +484,9 @@ impl core::Renderer for Renderer {
     ) {
         #[cfg(feature = "image")]
         self.raster.allocate_image(handle, callback);
+
+        #[cfg(not(feature = "image"))]
+        let _ = (handle, callback);
     }
 
     fn hint(&mut self, scale: renderer::Scale) {
