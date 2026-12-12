@@ -32,6 +32,7 @@ impl Layer {
         let quad = Quad {
             bounds: quad.bounds * transformation,
             border: Border {
+                width: quad.border.width * transformation.scale_factor(),
                 radius: quad.border.radius * transformation.scale_factor(),
                 ..quad.border
             },
