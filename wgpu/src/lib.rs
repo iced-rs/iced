@@ -32,7 +32,6 @@ pub mod geometry;
 mod buffer;
 mod color;
 mod engine;
-mod nudge;
 mod quad;
 mod text;
 mod triangle;
@@ -63,6 +62,7 @@ pub use geometry::Geometry;
 use crate::core::renderer;
 use crate::core::{Backend, Background, Color, Font, Point, Rectangle, Size, Transformation};
 use crate::graphics::mesh;
+use crate::graphics::nudge;
 use crate::graphics::text::{Editor, Paragraph};
 use crate::graphics::{Shell, Viewport};
 

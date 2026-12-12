@@ -13,7 +13,7 @@ use crate::Buffer;
 use crate::core::border;
 use crate::core::{Rectangle, Size, Transformation};
 use crate::graphics::Shell;
-use crate::nudge;
+use crate::graphics::nudge;
 
 use bytemuck::{Pod, Zeroable};
 

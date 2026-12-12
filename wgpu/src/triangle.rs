@@ -5,7 +5,7 @@ use crate::Buffer;
 use crate::core::{Point, Rectangle, Size, Transformation, Vector};
 use crate::graphics::Antialiasing;
 use crate::graphics::mesh::{self, Mesh};
-use crate::nudge;
+use crate::graphics::nudge;
 
 use rustc_hash::FxHashMap;
 use std::collections::hash_map;
