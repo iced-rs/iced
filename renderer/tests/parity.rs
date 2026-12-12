@@ -194,6 +194,7 @@ fn quad_parity() {
 fn quad(bounds: Rectangle) -> Quad {
     Quad {
         bounds,
+        snap: false,
         ..Default::default()
     }
 }
