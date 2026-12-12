@@ -5,40 +5,39 @@ use crate::graphics;
 use rustc_hash::{FxHashMap, FxHashSet};
 
 use std::cell::RefCell;
-use std::collections::hash_map;
 use std::sync::Arc;
+use std::sync::Weak;
 
-#[derive(Debug)]
+#[cfg(feature = "image")]
+use worker::Worker;
+
+type Callback = Box<dyn FnOnce(Result<raster::Allocation, raster::Error>) + Send>;
+
 pub struct Pipeline {
     cache: RefCell<Cache>,
 }
 
 impl Pipeline {
-    pub fn new() -> Self {
+    pub fn new(shell: graphics::Shell) -> Self {
         Self {
-            cache: RefCell::new(Cache::default()),
+            cache: RefCell::new(Cache::new(shell)),
         }
     }
 
     pub fn load(&self, handle: &raster::Handle) -> Result<raster::Allocation, raster::Error> {
-        let mut cache = self.cache.borrow_mut();
-
-        let size = match cache.allocate(handle) {
-            Ok(Memory::Loaded { size, .. }) => *size,
-            Ok(Memory::Error(error)) | Err(error) => return Err(error.clone()),
-        };
-
-        #[allow(unsafe_code)]
-        Ok(unsafe { raster::allocate(handle, size) })
+        self.cache.borrow_mut().load(handle)
     }
 
     pub fn dimensions(&self, handle: &raster::Handle) -> Option<Size<u32>> {
-        let mut cache = self.cache.borrow_mut();
+        self.cache.borrow_mut().measure(handle)
+    }
 
-        match cache.allocate(handle) {
-            Ok(Memory::Loaded { size, .. }) => Some(*size),
-            Ok(Memory::Error(_)) | Err(_) => None,
-        }
+    pub fn allocate_image(
+        &self,
+        handle: &raster::Handle,
+        callback: impl FnOnce(Result<raster::Allocation, raster::Error>) + Send + 'static,
+    ) {
+        self.cache.borrow_mut().allocate_image(handle, callback);
     }
 
     pub fn draw(
@@ -48,9 +47,7 @@ impl Pipeline {
         renderer: &mut vello_cpu::RenderContext,
         scale_factor: f32,
     ) {
-        let mut cache = self.cache.borrow_mut();
-
-        let Ok(Memory::Loaded { pixmap, .. }) = cache.allocate(&image.handle) else {
+        let Some(pixmap) = self.cache.borrow_mut().pixmap(&image.handle) else {
             return;
         };
 
@@ -82,7 +79,7 @@ impl Pipeline {
 
         renderer.set_paint(vello_cpu::peniko::Brush::Image(
             vello_cpu::peniko::ImageBrush {
-                image: vello_cpu::ImageSource::Pixmap(pixmap.clone()),
+                image: vello_cpu::ImageSource::Pixmap(pixmap),
                 sampler: vello_cpu::peniko::ImageSampler::new()
                     .with_quality(quality)
                     .with_alpha(image.opacity),
@@ -101,88 +98,384 @@ impl Pipeline {
         renderer.reset_transform();
     }
 
+    pub fn receive(&mut self) {
+        self.cache.borrow_mut().receive();
+    }
+
     pub fn trim_cache(&mut self) {
         self.cache.borrow_mut().trim();
     }
 }
 
-#[derive(Debug, Default)]
 struct Cache {
     entries: FxHashMap<raster::Id, Memory>,
+    pending: FxHashMap<raster::Id, Vec<Callback>>,
     hits: FxHashSet<raster::Id>,
+    worker: Worker,
 }
 
 impl Cache {
-    pub fn allocate(&mut self, handle: &raster::Handle) -> Result<&Memory, &raster::Error> {
+    fn new(shell: graphics::Shell) -> Self {
+        Self {
+            entries: FxHashMap::default(),
+            pending: FxHashMap::default(),
+            hits: FxHashSet::default(),
+            worker: Worker::new(shell),
+        }
+    }
+
+    fn load(&mut self, handle: &raster::Handle) -> Result<raster::Allocation, raster::Error> {
+        self.receive();
+
         let id = handle.id();
 
-        let memory = match self.entries.entry(id) {
-            hash_map::Entry::Occupied(entry) => {
-                let _ = self.hits.insert(id);
+        let memory = self
+            .entries
+            .entry(id)
+            .or_insert_with(|| match decode(handle) {
+                Ok((size, pixmap)) => Memory::Loaded(Raster {
+                    handle: handle.clone(),
+                    size,
+                    pixmap,
+                    allocation: None,
+                }),
+                Err(error) => Memory::Error(error),
+            });
 
-                entry.into_mut()
-            }
-            hash_map::Entry::Vacant(entry) => {
-                let _ = self.hits.insert(id);
-
-                entry.insert(Self::load(handle))
-            }
-        };
+        let _ = self.hits.insert(id);
 
         match memory {
-            memory @ Memory::Loaded { .. } => Ok(memory),
-            Memory::Error(error) => Err(error),
+            Memory::Loaded(raster) => Ok(raster.allocate()),
+            Memory::Error(error) => Err(error.clone()),
         }
     }
 
-    fn load(handle: &raster::Handle) -> Memory {
-        match graphics::image::load(handle) {
-            Ok(image) => {
-                let size = Size::new(image.width(), image.height());
+    fn measure(&mut self, handle: &raster::Handle) -> Option<Size<u32>> {
+        self.receive();
 
-                match Self::rasterize(image) {
-                    Ok(pixmap) => Memory::Loaded { size, pixmap },
-                    Err(error) => Memory::Error(error),
+        let id = handle.id();
+
+        if !self.entries.contains_key(&id) {
+            self.request(handle);
+        }
+
+        let _ = self.hits.insert(id);
+
+        match self.entries.get(&id)? {
+            Memory::Loaded(raster) => Some(raster.size),
+            Memory::Error(_) => None,
+        }
+    }
+
+    fn pixmap(&mut self, handle: &raster::Handle) -> Option<Arc<vello_cpu::Pixmap>> {
+        self.receive();
+
+        let id = handle.id();
+
+        if !self.entries.contains_key(&id) {
+            self.request(handle);
+        }
+
+        let _ = self.hits.insert(id);
+
+        match self.entries.get(&id)? {
+            Memory::Loaded(raster) => Some(raster.pixmap.clone()),
+            Memory::Error(_) => None,
+        }
+    }
+
+    fn allocate_image(
+        &mut self,
+        handle: &raster::Handle,
+        callback: impl FnOnce(Result<raster::Allocation, raster::Error>) + Send + 'static,
+    ) {
+        self.receive();
+
+        let id = handle.id();
+
+        if let Some(callbacks) = self.pending.get_mut(&id) {
+            callbacks.push(Box::new(callback));
+            return;
+        }
+
+        if let Some(Memory::Loaded(raster)) = self.entries.get_mut(&id) {
+            let allocation = raster.allocate();
+
+            callback(Ok(allocation));
+            return;
+        }
+
+        if let Some(Memory::Error(error)) = self.entries.get(&id) {
+            callback(Err(error.clone()));
+            return;
+        }
+
+        let _ = self.pending.insert(id, vec![Box::new(callback)]);
+
+        self.worker.load(handle, true);
+    }
+
+    fn request(&mut self, handle: &raster::Handle) {
+        let id = handle.id();
+
+        if !self.pending.contains_key(&id) {
+            let _ = self.pending.insert(id, Vec::new());
+
+            self.worker.load(handle, false);
+        }
+    }
+
+    fn receive(&mut self) {
+        while let Ok(work) = self.worker.try_recv() {
+            let id = work.handle().id();
+
+            match work {
+                worker::Work::Loaded {
+                    handle,
+                    size,
+                    pixmap,
+                } => {
+                    let mut raster = Raster {
+                        handle: handle.clone(),
+                        size,
+                        pixmap,
+                        allocation: None,
+                    };
+
+                    let callbacks = self.pending.remove(&id);
+
+                    if let Some(callbacks) = callbacks {
+                        let allocation = raster.allocate();
+
+                        for callback in callbacks {
+                            callback(Ok(allocation.clone()));
+                        }
+                    }
+
+                    let _ = self.entries.insert(id, Memory::Loaded(raster));
+                }
+                worker::Work::Error { handle: _, error } => {
+                    let _ = self.entries.insert(id, Memory::Error(error.clone()));
+
+                    let callbacks = self.pending.remove(&id);
+
+                    if let Some(callbacks) = callbacks {
+                        for callback in callbacks {
+                            callback(Err(error.clone()));
+                        }
+                    }
                 }
             }
-            Err(error) => Memory::Error(error),
         }
-    }
-
-    fn rasterize(image: graphics::image::Buffer) -> Result<Arc<vello_cpu::Pixmap>, raster::Error> {
-        if image.width() == 0 || image.height() == 0 {
-            return Err(raster::Error::Empty);
-        }
-
-        let mut buffer = vello_cpu::Pixmap::new(image.width() as u16, image.height() as u16);
-
-        for (i, pixel) in image.pixels().enumerate() {
-            let [r, g, b, a] = pixel.0;
-
-            let x = (i as u32 % image.width()) as u16;
-            let y = (i as u32 / image.width()) as u16;
-
-            let color = crate::into_color(Color::from_rgba8(r, g, b, f32::from(a) / 255.0))
-                .premultiply()
-                .to_rgba8();
-
-            buffer.set_pixel(x, y, color);
-        }
-
-        Ok(Arc::new(buffer))
     }
 
     fn trim(&mut self) {
-        self.entries.retain(|key, _| self.hits.contains(key));
+        let hits = &self.hits;
+
+        self.entries.retain(|id, memory| {
+            if let Memory::Loaded(raster) = memory
+                && raster
+                    .allocation
+                    .as_ref()
+                    .is_some_and(|allocation| allocation.strong_count() > 0)
+            {
+                return true;
+            }
+
+            hits.contains(id)
+        });
+
         self.hits.clear();
+
+        self.receive();
     }
 }
 
-#[derive(Debug)]
+fn decode(handle: &raster::Handle) -> Result<(Size<u32>, Arc<vello_cpu::Pixmap>), raster::Error> {
+    let image = graphics::image::load(handle)?;
+    let size = Size::new(image.width(), image.height());
+
+    Ok((size, rasterize(image)?))
+}
+
+fn rasterize(image: graphics::image::Buffer) -> Result<Arc<vello_cpu::Pixmap>, raster::Error> {
+    if image.width() == 0 || image.height() == 0 {
+        return Err(raster::Error::Empty);
+    }
+
+    let mut buffer = vello_cpu::Pixmap::new(image.width() as u16, image.height() as u16);
+
+    for (i, pixel) in image.pixels().enumerate() {
+        let [r, g, b, a] = pixel.0;
+
+        let x = (i as u32 % image.width()) as u16;
+        let y = (i as u32 / image.width()) as u16;
+
+        let color = crate::into_color(Color::from_rgba8(r, g, b, f32::from(a) / 255.0))
+            .premultiply()
+            .to_rgba8();
+
+        buffer.set_pixel(x, y, color);
+    }
+
+    Ok(Arc::new(buffer))
+}
+
 enum Memory {
-    Loaded {
-        size: Size<u32>,
-        pixmap: Arc<vello_cpu::Pixmap>,
-    },
+    Loaded(Raster),
     Error(raster::Error),
+}
+
+struct Raster {
+    handle: raster::Handle,
+    size: Size<u32>,
+    pixmap: Arc<vello_cpu::Pixmap>,
+    allocation: Option<Weak<raster::Memory>>,
+}
+
+impl Raster {
+    fn allocate(&mut self) -> raster::Allocation {
+        if let Some(allocation) = self
+            .allocation
+            .as_ref()
+            .and_then(raster::Allocation::upgrade)
+        {
+            return allocation;
+        }
+
+        #[allow(unsafe_code)]
+        let fresh = unsafe { raster::allocate(&self.handle, self.size) };
+
+        self.allocation = Some(fresh.downgrade());
+
+        fresh
+    }
+}
+
+#[cfg(feature = "image")]
+mod worker {
+    use super::decode;
+    use crate::core::Size;
+    use crate::core::image as raster;
+    use crate::graphics;
+
+    use std::sync::Arc;
+    use std::sync::mpsc;
+    use std::thread;
+
+    pub struct Worker {
+        jobs: mpsc::SyncSender<Job>,
+        quit: mpsc::SyncSender<()>,
+        work: mpsc::Receiver<Work>,
+        handle: Option<thread::JoinHandle<()>>,
+    }
+
+    impl Worker {
+        pub fn new(shell: graphics::Shell) -> Self {
+            let (jobs, jobs_receiver) = mpsc::sync_channel(1_000);
+            let (quit, quit_receiver) = mpsc::sync_channel(1);
+            let (work, work_receiver) = mpsc::sync_channel(1_000);
+
+            let handle = thread::spawn(move || run(shell, jobs_receiver, quit_receiver, work));
+
+            Self {
+                jobs,
+                quit,
+                work: work_receiver,
+                handle: Some(handle),
+            }
+        }
+
+        pub fn load(&self, handle: &raster::Handle, is_allocation: bool) {
+            let _ = self.jobs.send(Job::Load {
+                handle: handle.clone(),
+                is_allocation,
+            });
+        }
+
+        pub fn try_recv(&self) -> Result<Work, mpsc::TryRecvError> {
+            self.work.try_recv()
+        }
+    }
+
+    impl Drop for Worker {
+        fn drop(&mut self) {
+            let _ = self.quit.try_send(());
+            let _ = self.jobs.send(Job::Quit);
+            let _ = self.handle.take().map(thread::JoinHandle::join);
+        }
+    }
+
+    enum Job {
+        Load {
+            handle: raster::Handle,
+            is_allocation: bool,
+        },
+        Quit,
+    }
+
+    pub enum Work {
+        Loaded {
+            handle: raster::Handle,
+            size: Size<u32>,
+            pixmap: Arc<vello_cpu::Pixmap>,
+        },
+        Error {
+            handle: raster::Handle,
+            error: raster::Error,
+        },
+    }
+
+    impl Work {
+        pub fn handle(&self) -> &raster::Handle {
+            match self {
+                Work::Loaded { handle, .. } | Work::Error { handle, .. } => handle,
+            }
+        }
+    }
+
+    fn run(
+        shell: graphics::Shell,
+        jobs: mpsc::Receiver<Job>,
+        quit: mpsc::Receiver<()>,
+        output: mpsc::SyncSender<Work>,
+    ) {
+        loop {
+            if quit.try_recv().is_ok() {
+                return;
+            }
+
+            let Ok(job) = jobs.recv() else {
+                return;
+            };
+
+            match job {
+                Job::Load {
+                    handle,
+                    is_allocation,
+                } => {
+                    let work = match decode(&handle) {
+                        Ok((size, pixmap)) => Work::Loaded {
+                            handle: handle.clone(),
+                            size,
+                            pixmap,
+                        },
+                        Err(error) => Work::Error {
+                            handle: handle.clone(),
+                            error,
+                        },
+                    };
+
+                    let _ = output.send(work);
+
+                    if is_allocation {
+                        shell.tick();
+                    } else {
+                        shell.invalidate_layout();
+                    }
+                }
+                Job::Quit => return,
+            }
+        }
+    }
 }

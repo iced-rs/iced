@@ -49,12 +49,16 @@ pub struct Renderer {
 
 impl Renderer {
     pub fn new(settings: renderer::Settings) -> Self {
+        Self::with_shell(settings, graphics::Shell::headless())
+    }
+
+    pub fn with_shell(settings: renderer::Settings, shell: graphics::Shell) -> Self {
         Self {
             settings,
             layers: layer::Stack::new(),
             text: text::Pipeline::new(),
             #[cfg(feature = "image")]
-            raster: raster::Pipeline::new(),
+            raster: raster::Pipeline::new(shell),
             #[cfg(feature = "svg")]
             vector: vector::Pipeline::new(),
             scale: None,
@@ -462,12 +466,11 @@ impl core::Renderer for Renderer {
 
     fn allocate_image(
         &self,
-        _handle: &image::Handle,
-        _callback: impl FnOnce(Result<image::Allocation, image::Error>) + Send + 'static,
+        handle: &image::Handle,
+        callback: impl FnOnce(Result<image::Allocation, image::Error>) + Send + 'static,
     ) {
-        // TODO: Concurrency
         #[cfg(feature = "image")]
-        _callback(self.raster.load(_handle));
+        self.raster.allocate_image(handle, callback);
     }
 
     fn hint(&mut self, scale: renderer::Scale) {
@@ -484,6 +487,11 @@ impl core::Renderer for Renderer {
 
     fn settings(&self) -> renderer::Settings {
         self.settings
+    }
+
+    fn tick(&mut self) {
+        #[cfg(feature = "image")]
+        self.raster.receive();
     }
 }
 
@@ -630,6 +638,7 @@ impl compositor::Default for Renderer {
 pub struct Compositor {
     context: softbuffer::Context<Box<dyn compositor::Display>>,
     settings: backend::Settings,
+    shell: Shell,
 }
 
 #[derive(Debug, Clone)]
@@ -665,7 +674,7 @@ impl graphics::Compositor for Compositor {
         settings: backend::Settings,
         display: impl compositor::Display + Clone,
         _compatible_window: impl compositor::Window + Clone,
-        _shell: Shell,
+        shell: Shell,
     ) -> Result<Self, backend::Error> {
         if !Renderer::matches(&settings.backend) {
             return Err(backend::Error::GraphicsAdapterNotFound {
@@ -680,11 +689,15 @@ impl graphics::Compositor for Compositor {
         let context =
             softbuffer::Context::new(Box::new(display) as _).expect("Create softbuffer context");
 
-        Ok(Self { context, settings })
+        Ok(Self {
+            context,
+            settings,
+            shell,
+        })
     }
 
     fn create_renderer(&self, settings: renderer::Settings) -> Renderer {
-        Renderer::new(settings)
+        Renderer::with_shell(settings, self.shell.clone())
     }
 
     fn create_surface(&mut self, window: impl compositor::Window + Clone) -> Self::Surface {
