@@ -291,6 +291,7 @@ fn card<'a>(
             float(
                 image(allocation.handle())
                     .width(Fill)
+                    .height(Fill)
                     .content_fit(ContentFit::Cover)
                     .opacity(thumbnail.fade_in.interpolate(0.0, 1.0, now))
                     .border_radius(BORDER_RADIUS),
@@ -316,6 +317,7 @@ fn card<'a>(
         if let Some(blurhash) = preview.blurhash(now) {
             let blurhash = image(&blurhash.handle)
                 .width(Fill)
+                .height(Fill)
                 .content_fit(ContentFit::Cover)
                 .opacity(blurhash.fade_in.interpolate(0.0, 1.0, now))
                 .border_radius(BORDER_RADIUS);
