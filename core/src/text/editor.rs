@@ -905,7 +905,17 @@ impl<Message> Binding<Message> {
             }
             keyboard::Key::Named(key::Named::Escape) => Some(Self::Unfocus),
             _ => {
-                if let Some(text) = text {
+                // Do not insert text produced while a shortcut modifier is
+                // held (e.g. Alt+<key> on Linux/Windows), so that such
+                // combinations can be used as shortcuts instead. The
+                // exceptions are Alt on macOS, which is used to type
+                // special characters, and Ctrl+Alt, which is how AltGr
+                // is reported on some platforms/layouts.
+                let is_shortcut = modifiers.logo()
+                    || (modifiers.alt() && !modifiers.control() && !cfg!(target_os = "macos"))
+                    || (modifiers.control() && !modifiers.alt());
+
+                if let Some(text) = text.filter(|_| !is_shortcut) {
                     let c = text.chars().find(|c| !c.is_control())?;
 
                     Some(Self::Insert(c))
@@ -1030,5 +1040,64 @@ impl<T: Editor> TextInput for T {
             position: start,
             selection: Some(end),
         });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn key_press(modifiers: keyboard::Modifiers) -> KeyPress {
+        KeyPress {
+            key: keyboard::Key::Character("b".into()),
+            modified_key: keyboard::Key::Character("b".into()),
+            physical_key: key::Physical::Code(key::Code::KeyB),
+            modifiers,
+            text: Some("b".into()),
+            is_focused: true,
+        }
+    }
+
+    #[test]
+    fn plain_key_press_inserts_text() {
+        assert!(matches!(
+            Binding::<()>::from_key_press(key_press(keyboard::Modifiers::NONE)),
+            Some(Binding::Insert('b'))
+        ));
+        assert!(matches!(
+            Binding::<()>::from_key_press(key_press(keyboard::Modifiers::SHIFT)),
+            Some(Binding::Insert('b'))
+        ));
+    }
+
+    #[test]
+    fn alt_key_press_does_not_insert_text() {
+        // On macOS, Alt (Option) is used to type special characters.
+        if cfg!(target_os = "macos") {
+            return;
+        }
+
+        assert!(Binding::<()>::from_key_press(key_press(keyboard::Modifiers::ALT)).is_none());
+        assert!(Binding::<()>::from_key_press(key_press(
+            keyboard::Modifiers::ALT | keyboard::Modifiers::SHIFT
+        ))
+        .is_none());
+    }
+
+    #[test]
+    fn shortcut_modifiers_do_not_insert_text() {
+        assert!(Binding::<()>::from_key_press(key_press(keyboard::Modifiers::LOGO)).is_none());
+        assert!(Binding::<()>::from_key_press(key_press(keyboard::Modifiers::CTRL)).is_none());
+    }
+
+    #[test]
+    fn ctrl_alt_key_press_inserts_text() {
+        // Ctrl+Alt is how AltGr is reported on some platforms/layouts.
+        assert!(matches!(
+            Binding::<()>::from_key_press(key_press(
+                keyboard::Modifiers::CTRL | keyboard::Modifiers::ALT
+            )),
+            Some(Binding::Insert('b'))
+        ));
     }
 }
