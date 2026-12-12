@@ -22,25 +22,23 @@ impl Pipeline {
 
     pub fn load(&self, handle: &raster::Handle) -> Result<raster::Allocation, raster::Error> {
         let mut cache = self.cache.borrow_mut();
-        let image = cache.allocate(handle)?;
+
+        let size = match cache.allocate(handle) {
+            Ok(Memory::Loaded { size, .. }) => *size,
+            Ok(Memory::Error(error)) | Err(error) => return Err(error.clone()),
+        };
 
         #[allow(unsafe_code)]
-        Ok(unsafe {
-            raster::allocate(
-                handle,
-                Size::new(u32::from(image.width()), u32::from(image.height())),
-            )
-        })
+        Ok(unsafe { raster::allocate(handle, size) })
     }
 
     pub fn dimensions(&self, handle: &raster::Handle) -> Option<Size<u32>> {
         let mut cache = self.cache.borrow_mut();
-        let image = cache.allocate(handle).ok()?;
 
-        Some(Size::new(
-            u32::from(image.width()),
-            u32::from(image.height()),
-        ))
+        match cache.allocate(handle) {
+            Ok(Memory::Loaded { size, .. }) => Some(*size),
+            Ok(Memory::Error(_)) | Err(_) => None,
+        }
     }
 
     pub fn draw(
@@ -52,7 +50,7 @@ impl Pipeline {
     ) {
         let mut cache = self.cache.borrow_mut();
 
-        let Ok(pixmap) = cache.allocate(&image.handle) else {
+        let Ok(Memory::Loaded { pixmap, .. }) = cache.allocate(&image.handle) else {
             return;
         };
 
@@ -84,7 +82,7 @@ impl Pipeline {
 
         renderer.set_paint(vello_cpu::peniko::Brush::Image(
             vello_cpu::peniko::ImageBrush {
-                image: vello_cpu::ImageSource::Pixmap(pixmap),
+                image: vello_cpu::ImageSource::Pixmap(pixmap.clone()),
                 sampler: vello_cpu::peniko::ImageSampler::new()
                     .with_quality(quality)
                     .with_alpha(image.opacity),
@@ -110,62 +108,68 @@ impl Pipeline {
 
 #[derive(Debug, Default)]
 struct Cache {
-    entries: FxHashMap<raster::Id, Option<Entry>>,
+    entries: FxHashMap<raster::Id, Memory>,
     hits: FxHashSet<raster::Id>,
 }
 
 impl Cache {
-    pub fn allocate(
-        &mut self,
-        handle: &raster::Handle,
-    ) -> Result<Arc<vello_cpu::Pixmap>, raster::Error> {
+    pub fn allocate(&mut self, handle: &raster::Handle) -> Result<&Memory, &raster::Error> {
         let id = handle.id();
 
-        if let hash_map::Entry::Vacant(entry) = self.entries.entry(id) {
-            let image = match graphics::image::load(handle) {
-                Ok(image) => image,
-                Err(error) => {
-                    let _ = entry.insert(None);
+        let memory = match self.entries.entry(id) {
+            hash_map::Entry::Occupied(entry) => {
+                let _ = self.hits.insert(id);
 
-                    return Err(error);
+                entry.into_mut()
+            }
+            hash_map::Entry::Vacant(entry) => {
+                let _ = self.hits.insert(id);
+
+                entry.insert(Self::load(handle))
+            }
+        };
+
+        match memory {
+            memory @ Memory::Loaded { .. } => Ok(memory),
+            Memory::Error(error) => Err(error),
+        }
+    }
+
+    fn load(handle: &raster::Handle) -> Memory {
+        match graphics::image::load(handle) {
+            Ok(image) => {
+                let size = Size::new(image.width(), image.height());
+
+                match Self::rasterize(image) {
+                    Ok(pixmap) => Memory::Loaded { size, pixmap },
+                    Err(error) => Memory::Error(error),
                 }
-            };
-
-            if image.width() == 0 || image.height() == 0 {
-                return Err(raster::Error::Empty);
             }
+            Err(error) => Memory::Error(error),
+        }
+    }
 
-            let mut buffer = vello_cpu::Pixmap::new(image.width() as u16, image.height() as u16);
-
-            for (i, pixel) in image.pixels().enumerate() {
-                let [r, g, b, a] = pixel.0;
-
-                let x = (i as u32 % image.width()) as u16;
-                let y = (i as u32 / image.width()) as u16;
-
-                let color = crate::into_color(Color::from_rgba8(r, g, b, f32::from(a) / 255.0))
-                    .premultiply()
-                    .to_rgba8();
-
-                buffer.set_pixel(x, y, color);
-            }
-
-            let _ = entry.insert(Some(Entry {
-                width: image.width(),
-                height: image.height(),
-                pixels: Arc::new(buffer),
-            }));
+    fn rasterize(image: graphics::image::Buffer) -> Result<Arc<vello_cpu::Pixmap>, raster::Error> {
+        if image.width() == 0 || image.height() == 0 {
+            return Err(raster::Error::Empty);
         }
 
-        let _ = self.hits.insert(id);
+        let mut buffer = vello_cpu::Pixmap::new(image.width() as u16, image.height() as u16);
 
-        Ok(self
-            .entries
-            .get(&id)
-            .unwrap()
-            .as_ref()
-            .map(|entry| entry.pixels.clone())
-            .expect("Image should be allocated"))
+        for (i, pixel) in image.pixels().enumerate() {
+            let [r, g, b, a] = pixel.0;
+
+            let x = (i as u32 % image.width()) as u16;
+            let y = (i as u32 / image.width()) as u16;
+
+            let color = crate::into_color(Color::from_rgba8(r, g, b, f32::from(a) / 255.0))
+                .premultiply()
+                .to_rgba8();
+
+            buffer.set_pixel(x, y, color);
+        }
+
+        Ok(Arc::new(buffer))
     }
 
     fn trim(&mut self) {
@@ -175,8 +179,10 @@ impl Cache {
 }
 
 #[derive(Debug)]
-struct Entry {
-    width: u32,
-    height: u32,
-    pixels: Arc<vello_cpu::Pixmap>,
+enum Memory {
+    Loaded {
+        size: Size<u32>,
+        pixmap: Arc<vello_cpu::Pixmap>,
+    },
+    Error(raster::Error),
 }
