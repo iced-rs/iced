@@ -432,6 +432,12 @@ pub fn into_stroke(stroke: &Stroke<'_>) -> kurbo::Stroke {
         stroke::LineCap::Round => kurbo::Cap::Round,
     };
 
+    let segments = stroke.line_dash.segments;
+    let start = match segments.len() {
+        0 => 0,
+        len => stroke.line_dash.offset % len,
+    };
+
     kurbo::Stroke {
         width: f64::from(stroke.width),
         start_cap: line_cap,
@@ -441,14 +447,13 @@ pub fn into_stroke(stroke: &Stroke<'_>) -> kurbo::Stroke {
             stroke::LineJoin::Round => kurbo::Join::Round,
             stroke::LineJoin::Bevel => kurbo::Join::Bevel,
         },
-        dash_pattern: stroke
-            .line_dash
-            .segments
+        dash_pattern: segments[start..]
             .iter()
+            .chain(segments[..start].iter())
             .copied()
             .map(f64::from)
             .collect(),
-        dash_offset: stroke.line_dash.offset as f64,
+        dash_offset: 0.0,
         ..Default::default()
     }
 }
