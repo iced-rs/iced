@@ -91,8 +91,15 @@ impl Renderer {
             for (quad, background) in &layer.quads {
                 let shadow = quad.shadow;
 
+                let bounds = if quad.snap {
+                    graphics::nudge::round(quad.bounds * viewport.scale_factor())
+                        / viewport.scale_factor()
+                } else {
+                    quad.bounds
+                };
+
                 if shadow.color.a > 0.0 {
-                    let bounds = into_rect(quad.bounds) + into_vec2(shadow.offset);
+                    let shadow_bounds = into_rect(bounds) + into_vec2(shadow.offset);
 
                     let border_radius = quad
                         .border
@@ -103,30 +110,33 @@ impl Renderer {
                         .max(quad.border.radius.bottom_left);
 
                     renderer.set_paint(into_color(shadow.color));
-                    renderer.fill_blurred_rounded_rect(&bounds, border_radius, shadow.blur_radius);
+                    renderer.fill_blurred_rounded_rect(
+                        &shadow_bounds,
+                        border_radius,
+                        shadow.blur_radius,
+                    );
                 }
 
-                renderer.set_paint(into_background(background, quad.bounds));
+                renderer.set_paint(into_background(background, bounds));
 
                 if quad.border.radius == border::Radius::default() {
-                    renderer.fill_rect(&into_rect(quad.bounds));
+                    renderer.fill_rect(&into_rect(bounds));
 
                     if quad.border.width > 0.0 && quad.border.color.a > 0.0 {
                         renderer.set_paint(into_color(quad.border.color));
                         renderer.set_stroke(kurbo::Stroke::new(f64::from(quad.border.width)));
 
-                        renderer
-                            .stroke_rect(&into_rect(quad.bounds.shrink(quad.border.width / 2.0)));
+                        renderer.stroke_rect(&into_rect(bounds.shrink(quad.border.width / 2.0)));
                     }
                 } else {
-                    renderer.fill_path(&into_rounded_rect(quad.bounds, quad.border.radius));
+                    renderer.fill_path(&into_rounded_rect(bounds, quad.border.radius));
 
                     if quad.border.width > 0.0 && quad.border.color.a > 0.0 {
                         renderer.set_paint(into_color(quad.border.color));
                         renderer.set_stroke(kurbo::Stroke::new(f64::from(quad.border.width)));
 
                         let border_rect = into_rounded_rect(
-                            quad.bounds.shrink(quad.border.width / 2.0),
+                            bounds.shrink(quad.border.width / 2.0),
                             quad.border.radius,
                         );
 
