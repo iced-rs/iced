@@ -116,7 +116,7 @@ impl Renderer {
                     renderer.fill_blurred_rounded_rect(
                         &shadow_bounds,
                         border_radius,
-                        shadow.blur_radius,
+                        shadow.blur_radius / 2.0,
                     );
                 }
 

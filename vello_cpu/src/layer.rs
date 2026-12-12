@@ -239,13 +239,14 @@ impl Layer {
 
                 vec![if quad.shadow.color.a > 0.0 {
                     // The shadow is drawn as a blurred, rounded rectangle,
-                    // and its blur is cut off at 2.5 times the blur radius
+                    // and its blur is cut off at 2.5 times its standard
+                    // deviation
                     //
                     // Source: `vello_cpu::RenderContext::fill_blurred_rounded_rect`,
                     // which inflates the rect by `2.5 * std_dev` before filling.
                     bounds.expand(
                         quad.shadow.offset.x.abs().max(quad.shadow.offset.y.abs())
-                            + 2.5 * quad.shadow.blur_radius,
+                            + 2.5 * (quad.shadow.blur_radius / 2.0),
                     )
                 } else {
                     bounds

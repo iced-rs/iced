@@ -117,8 +117,8 @@ fn scenes() -> Vec<Scene> {
             },
             background: white,
             budget: Budget {
-                pixels: 37,
-                deviation: 196_454,
+                pixels: 345,
+                deviation: 157_262,
             },
         },
     ]
