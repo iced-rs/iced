@@ -2357,6 +2357,7 @@ dependencies = [
 name = "iced_renderer"
 version = "0.15.0-dev"
 dependencies = [
+ "futures",
  "iced_graphics",
  "iced_vello_cpu",
  "iced_wgpu",

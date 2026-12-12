@@ -41,3 +41,10 @@ iced_wgpu.optional = true
 
 log.workspace = true
 thiserror.workspace = true
+
+[dev-dependencies]
+futures = { workspace = true, features = ["executor"] }
+
+[[test]]
+name = "parity"
+required-features = ["wgpu", "vello-cpu", "x11"]
