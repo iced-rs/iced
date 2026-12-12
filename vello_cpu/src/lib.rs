@@ -153,24 +153,7 @@ impl Renderer {
                     ),
                 );
 
-                for primitive in group.as_slice() {
-                    match primitive {
-                        geometry::Primitive::Fill { path, paint, rule } => {
-                            renderer.set_paint(paint.clone());
-                            renderer.set_fill_rule(*rule);
-                            renderer.fill_path(path);
-                        }
-                        geometry::Primitive::Stroke {
-                            path,
-                            paint,
-                            stroke,
-                        } => {
-                            renderer.set_paint(paint.clone());
-                            renderer.set_stroke(stroke.clone());
-                            renderer.stroke_path(path);
-                        }
-                    }
-                }
+                draw_primitives(renderer, group.as_slice());
 
                 renderer.reset_transform();
                 renderer.pop_clip();
@@ -346,6 +329,33 @@ impl Renderer {
         const NAMES: &[&str] = &["vello-cpu", "vello_cpu"];
 
         backend.is_software() || NAMES.iter().any(|name| backend.matches(name))
+    }
+}
+
+#[cfg(feature = "geometry")]
+fn draw_primitives(renderer: &mut vello_cpu::RenderContext, primitives: &[geometry::Primitive]) {
+    for primitive in primitives {
+        match primitive {
+            geometry::Primitive::Fill { path, paint, rule } => {
+                renderer.set_paint(paint.clone());
+                renderer.set_fill_rule(*rule);
+                renderer.fill_path(path);
+            }
+            geometry::Primitive::Stroke {
+                path,
+                paint,
+                stroke,
+            } => {
+                renderer.set_paint(paint.clone());
+                renderer.set_stroke(stroke.clone());
+                renderer.stroke_path(path);
+            }
+            geometry::Primitive::Clip { bounds, primitives } => {
+                renderer.push_clip_rect(&into_rect(*bounds));
+                draw_primitives(renderer, primitives);
+                renderer.pop_clip();
+            }
+        }
     }
 }
 

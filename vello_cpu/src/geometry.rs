@@ -42,21 +42,22 @@ pub enum Primitive {
         /// The stroke settings.
         stroke: kurbo::Stroke,
     },
+    /// A group of primitives clipped to some bounds.
+    Clip {
+        /// The bounds to clip the primitives to.
+        bounds: Rectangle,
+        /// The primitives to draw.
+        primitives: Vec<Primitive>,
+    },
 }
 
 impl Primitive {
     /// Returns the visible bounds of the [`Primitive`].
     pub fn visible_bounds(&self) -> Rectangle {
-        let bounds = match self {
-            Primitive::Fill { path, .. } => path.control_box(),
-            Primitive::Stroke { path, .. } => path.control_box(),
-        };
-
-        Rectangle {
-            x: bounds.x0 as f32,
-            y: bounds.y0 as f32,
-            width: (bounds.x1 - bounds.x0) as f32,
-            height: (bounds.y1 - bounds.y0) as f32,
+        match self {
+            Primitive::Fill { path, .. } => into_rectangle(path.control_box()),
+            Primitive::Stroke { path, .. } => into_rectangle(path.control_box()),
+            Primitive::Clip { bounds, .. } => *bounds,
         }
     }
 }
@@ -250,7 +251,13 @@ impl geometry::frame::Backend for Frame {
     }
 
     fn paste(&mut self, frame: Self) {
-        self.primitives.extend(frame.primitives);
+        if !frame.primitives.is_empty() {
+            self.primitives.push(Primitive::Clip {
+                bounds: frame.clip_bounds,
+                primitives: frame.primitives,
+            });
+        }
+
         self.text.extend(frame.text);
         self.images.extend(frame.images);
     }
@@ -313,6 +320,15 @@ impl geometry::frame::Backend for Frame {
             bounds,
             clip_bounds: self.clip_bounds,
         });
+    }
+}
+
+fn into_rectangle(rectangle: kurbo::Rect) -> Rectangle {
+    Rectangle {
+        x: rectangle.x0 as f32,
+        y: rectangle.y0 as f32,
+        width: (rectangle.x1 - rectangle.x0) as f32,
+        height: (rectangle.y1 - rectangle.y0) as f32,
     }
 }
 
