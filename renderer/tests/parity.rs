@@ -121,7 +121,7 @@ fn scenes() -> Vec<Scene> {
             name: "rounded shadow",
             quad: Quad {
                 border: Border {
-                    radius: border::Radius::from(10.0),
+                    radius: border::Radius::from(5.0),
                     ..Default::default()
                 },
                 shadow: Shadow {
@@ -134,7 +134,7 @@ fn scenes() -> Vec<Scene> {
             background: white,
             budget: Budget {
                 pixels: 0,
-                deviation: 10_432,
+                deviation: 2_654,
             },
         },
     ]
