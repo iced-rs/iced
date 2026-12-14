@@ -7,6 +7,71 @@ use crate::graphics::compositor;
 use crate::graphics::{self, Antialiasing, Shell, Viewport};
 use crate::{Engine, Renderer};
 
+/// Features custom primitives ask for beyond iced's own, as far as the
+/// adapter has them.
+static EXTRA_FEATURES: std::sync::Mutex<Option<wgpu::Features>> = std::sync::Mutex::new(None);
+
+/// Whether the device is requested with the adapter's limits first.
+static ADAPTER_LIMITS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// The instance and adapter of the device the compositor made.
+static SHARED: std::sync::OnceLock<(wgpu::Instance, wgpu::Adapter)> = std::sync::OnceLock::new();
+
+/// Asks the compositor's device for `features` too, as far as the adapter
+/// has them, and for the adapter's own limits first if `adapter_limits`.
+///
+/// For custom primitives that need more of the device than iced does, such
+/// as another renderer drawing on it. Call it before the application runs.
+pub fn request_for_primitives(features: wgpu::Features, adapter_limits: bool) {
+    *EXTRA_FEATURES.lock().expect("not poisoned") = Some(features);
+    ADAPTER_LIMITS.store(adapter_limits, std::sync::atomic::Ordering::Relaxed);
+}
+
+/// The instance and adapter of the device the compositor draws with, once
+/// it is made.
+///
+/// For custom primitives that start another renderer on the same device,
+/// which may need them beside the device and queue.
+pub fn shared_instance_and_adapter() -> Option<(wgpu::Instance, wgpu::Adapter)> {
+    SHARED.get().cloned()
+}
+
+/// A window handed to wgpu as `Send` and `Sync`.
+///
+/// With wgpu's `fragile-send-sync-non-atomic-wasm` feature on (Bevy turns it
+/// on, for one), wgpu asks that of a surface's window in the browser too,
+/// which a window there is not; wasm without atomics runs on one thread.
+#[cfg(target_arch = "wasm32")]
+struct SurfaceWindow<W>(W);
+
+#[cfg(target_arch = "wasm32")]
+#[allow(unsafe_code)]
+// SAFETY: only on wasm without atomics, which has a single thread.
+unsafe impl<W> Send for SurfaceWindow<W> {}
+#[cfg(target_arch = "wasm32")]
+#[allow(unsafe_code)]
+// SAFETY: only on wasm without atomics, which has a single thread.
+unsafe impl<W> Sync for SurfaceWindow<W> {}
+
+#[cfg(target_arch = "wasm32")]
+impl<W: wgpu::rwh::HasWindowHandle> wgpu::rwh::HasWindowHandle for SurfaceWindow<W> {
+    fn window_handle(&self) -> Result<wgpu::rwh::WindowHandle<'_>, wgpu::rwh::HandleError> {
+        self.0.window_handle()
+    }
+}
+
+/// The window as wgpu takes it: wrapped in the browser only.
+#[cfg(target_arch = "wasm32")]
+fn surface_window<W: compositor::Window>(window: W) -> SurfaceWindow<W> {
+    SurfaceWindow(window)
+}
+
+/// The window as wgpu takes it: wrapped in the browser only.
+#[cfg(not(target_arch = "wasm32"))]
+fn surface_window<W: compositor::Window>(window: W) -> W {
+    window
+}
+
 /// A window graphics backend for iced powered by `wgpu`.
 pub struct Compositor {
     instance: wgpu::Instance,
@@ -79,7 +144,9 @@ impl Compositor {
 
         #[allow(unsafe_code)]
         let compatible_surface = instance
-            .create_surface(wgpu::SurfaceTarget::Window(Box::new(compatible_window)))
+            .create_surface(wgpu::SurfaceTarget::Window(Box::new(surface_window(
+                compatible_window,
+            ))))
             .ok();
 
         let power_preference = match settings.power_preference {
@@ -165,11 +232,20 @@ impl Compositor {
             ..limits
         });
 
-        // Request SHADER_F16 only if the adapter supports it (e.g., not available in WebGL2)
-        let required_features = if adapter.features().contains(wgpu::Features::SHADER_F16) {
-            wgpu::Features::SHADER_F16
+        // Request SHADER_F16 only if the adapter supports it (e.g., not available in WebGL2),
+        // and what custom primitives asked for, as far as the adapter has it
+        let extra_features = EXTRA_FEATURES
+            .lock()
+            .expect("not poisoned")
+            .unwrap_or(wgpu::Features::empty());
+
+        let required_features = adapter.features() & (wgpu::Features::SHADER_F16 | extra_features);
+
+        let limits: Vec<wgpu::Limits> = if ADAPTER_LIMITS.load(std::sync::atomic::Ordering::Relaxed)
+        {
+            std::iter::once(adapter.limits()).chain(limits).collect()
         } else {
-            wgpu::Features::empty()
+            limits.collect()
         };
 
         let mut errors = Vec::new();
@@ -188,6 +264,8 @@ impl Compositor {
 
             match result {
                 Ok((device, queue)) => {
+                    let _ = SHARED.set((instance.clone(), adapter.clone()));
+
                     let engine = Engine::new(
                         &adapter,
                         device,
@@ -301,7 +379,9 @@ impl graphics::Compositor for Compositor {
 
     fn create_surface(&mut self, window: impl compositor::Window) -> Self::Surface {
         self.instance
-            .create_surface(wgpu::SurfaceTarget::Window(Box::new(window)))
+            .create_surface(wgpu::SurfaceTarget::Window(Box::new(surface_window(
+                window,
+            ))))
             .expect("Create surface")
     }
 
