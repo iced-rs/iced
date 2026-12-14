@@ -90,7 +90,7 @@ x11 = ["iced_renderer/x11", "iced_winit/x11"]
 # Enables the Unix Wayland backend
 wayland = ["iced_renderer/wayland", "iced_winit/wayland"]
 # Enables dynamic linking of Wayland libraries
-wayland-dlopen = ["iced_winit/wayland-dlopen"]
+wayland-dlopen = ["iced_winit/wayland-dlopen", "iced_renderer/wayland-dlopen"]
 # Enables client-side decorations in Wayland
 wayland-decorations = ["iced_winit/wayland-decorations"]
 

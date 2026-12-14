@@ -29,6 +29,7 @@ fira-sans = ["iced_graphics/fira-sans"]
 strict-assertions = ["iced_wgpu?/strict-assertions"]
 x11 = ["iced_vello_cpu?/x11"]
 wayland = ["iced_vello_cpu?/wayland"]
+wayland-dlopen = ["iced_vello_cpu?/wayland-dlopen"]
 
 [dependencies]
 iced_graphics.workspace = true
