@@ -11,6 +11,7 @@ mod vector;
 
 use crate::Buffer;
 use crate::core::border;
+use crate::core::image::FilterMethod;
 use crate::core::{Rectangle, Size, Transformation};
 use crate::graphics::Shell;
 use crate::nudge;
@@ -191,8 +192,7 @@ impl Pipeline {
 pub struct State {
     layers: Vec<Layer>,
     prepare_layer: usize,
-    nearest_instances: Vec<Instance>,
-    linear_instances: Vec<Instance>,
+    instances: Vec<Instance>,
 }
 
 impl State {
@@ -222,8 +222,6 @@ impl State {
 
         let layer = &mut self.layers[self.prepare_layer];
 
-        let mut atlas: Option<Arc<wgpu::BindGroup>> = None;
-
         for image in images {
             match &image {
                 #[cfg(feature = "image")]
@@ -245,17 +243,7 @@ impl State {
                     if let Some((atlas_entry, bind_group)) =
                         cache.upload_raster(device, encoder, belt, &image.handle)
                     {
-                        match atlas.as_mut() {
-                            None => {
-                                atlas = Some(bind_group.clone());
-                            }
-                            Some(atlas) if atlas != bind_group => {
-                                layer.push(atlas, &self.nearest_instances, &self.linear_instances);
-
-                                *atlas = Arc::clone(bind_group);
-                            }
-                            _ => {}
-                        }
+                        let start = self.instances.len();
 
                         add_instances(
                             bounds,
@@ -264,14 +252,13 @@ impl State {
                             f32::from(image.rotation),
                             image.opacity,
                             atlas_entry,
-                            match image.filter_method {
-                                crate::core::image::FilterMethod::Nearest => {
-                                    &mut self.nearest_instances
-                                }
-                                crate::core::image::FilterMethod::Linear => {
-                                    &mut self.linear_instances
-                                }
-                            },
+                            &mut self.instances,
+                        );
+
+                        layer.push(
+                            bind_group,
+                            image.filter_method,
+                            self.instances.len() - start,
                         );
                     }
                 }
@@ -302,17 +289,7 @@ impl State {
                         svg.color,
                         Size::new(bounds.width as u32, bounds.height as u32),
                     ) {
-                        match atlas.as_mut() {
-                            None => {
-                                atlas = Some(bind_group.clone());
-                            }
-                            Some(atlas) if atlas != bind_group => {
-                                layer.push(atlas, &self.nearest_instances, &self.linear_instances);
-
-                                *atlas = bind_group.clone();
-                            }
-                            _ => {}
-                        }
+                        let start = self.instances.len();
 
                         add_instances(
                             bounds,
@@ -321,7 +298,13 @@ impl State {
                             f32::from(svg.rotation),
                             svg.opacity,
                             atlas_entry,
-                            &mut self.nearest_instances,
+                            &mut self.instances,
+                        );
+
+                        layer.push(
+                            bind_group,
+                            FilterMethod::Nearest,
+                            self.instances.len() - start,
                         );
                     }
                 }
@@ -330,22 +313,10 @@ impl State {
             }
         }
 
-        if let Some(atlas) = &atlas {
-            layer.push(atlas, &self.nearest_instances, &self.linear_instances);
-        }
-
-        layer.prepare(
-            device,
-            encoder,
-            belt,
-            transformation,
-            &self.nearest_instances,
-            &self.linear_instances,
-        );
+        layer.prepare(device, encoder, belt, transformation, &self.instances);
 
         self.prepare_layer += 1;
-        self.nearest_instances.clear();
-        self.linear_instances.clear();
+        self.instances.clear();
     }
 
     pub fn render<'a>(
@@ -377,18 +348,40 @@ impl State {
 struct Layer {
     uniforms: wgpu::Buffer,
     instances: Buffer<Instance>,
-    nearest: Vec<Group>,
+    groups: Vec<Group>,
     nearest_layout: wgpu::BindGroup,
-    nearest_total: usize,
-    linear: Vec<Group>,
     linear_layout: wgpu::BindGroup,
-    linear_total: usize,
 }
 
-#[derive(Debug)]
-struct Group {
-    atlas: Arc<wgpu::BindGroup>,
+#[derive(Debug, PartialEq, Eq)]
+struct Group<A = Arc<wgpu::BindGroup>> {
+    atlas: A,
+    filter: FilterMethod,
     instance_count: usize,
+}
+
+fn push_group<A: PartialEq + Clone>(
+    groups: &mut Vec<Group<A>>,
+    atlas: &A,
+    filter: FilterMethod,
+    count: usize,
+) {
+    if count == 0 {
+        return;
+    }
+
+    if let Some(last) = groups.last_mut()
+        && last.filter == filter
+        && &last.atlas == atlas
+    {
+        last.instance_count += count;
+    } else {
+        groups.push(Group {
+            atlas: atlas.clone(),
+            filter,
+            instance_count: count,
+        });
+    }
 }
 
 impl Layer {
@@ -453,12 +446,9 @@ impl Layer {
         Self {
             uniforms,
             instances,
-            nearest: Vec::new(),
+            groups: Vec::new(),
             nearest_layout,
-            nearest_total: 0,
-            linear: Vec::new(),
             linear_layout,
-            linear_total: 0,
         }
     }
 
@@ -468,8 +458,7 @@ impl Layer {
         encoder: &mut wgpu::CommandEncoder,
         belt: &mut wgpu::util::StagingBelt,
         transformation: Transformation,
-        nearest: &[Instance],
-        linear: &[Instance],
+        instances: &[Instance],
     ) {
         let uniforms = Uniforms {
             transform: transformation.into(),
@@ -485,79 +474,52 @@ impl Layer {
         )
         .copy_from_slice(bytes);
 
-        let _ = self
-            .instances
-            .resize(device, self.nearest_total + self.linear_total);
+        let _ = self.instances.resize(device, instances.len());
 
-        let mut offset = 0;
-
-        if !nearest.is_empty() {
-            offset += self.instances.write(encoder, belt, 0, nearest);
-        }
-
-        if !linear.is_empty() {
-            let _ = self.instances.write(encoder, belt, offset, linear);
+        if !instances.is_empty() {
+            let _ = self.instances.write(encoder, belt, 0, instances);
         }
     }
 
-    fn push(&mut self, atlas: &Arc<wgpu::BindGroup>, nearest: &[Instance], linear: &[Instance]) {
-        let new_nearest = nearest.len() - self.nearest_total;
-
-        if new_nearest > 0 {
-            self.nearest.push(Group {
-                atlas: atlas.clone(),
-                instance_count: new_nearest,
-            });
-
-            self.nearest_total = nearest.len();
-        }
-
-        let new_linear = linear.len() - self.linear_total;
-
-        if new_linear > 0 {
-            self.linear.push(Group {
-                atlas: atlas.clone(),
-                instance_count: new_linear,
-            });
-
-            self.linear_total = linear.len();
-        }
+    fn push(&mut self, atlas: &Arc<wgpu::BindGroup>, filter: FilterMethod, count: usize) {
+        push_group(&mut self.groups, atlas, filter, count);
     }
 
     fn render<'a>(&'a self, render_pass: &mut wgpu::RenderPass<'a>) {
+        if self.groups.is_empty() {
+            return;
+        }
+
         render_pass.set_vertex_buffer(0, self.instances.slice(..));
 
         let mut offset = 0;
+        let mut current_filter = None;
+        let mut current_atlas: Option<&Arc<wgpu::BindGroup>> = None;
 
-        if !self.nearest.is_empty() {
-            render_pass.set_bind_group(0, &self.nearest_layout, &[]);
+        for group in &self.groups {
+            if current_filter != Some(group.filter) {
+                let layout = match group.filter {
+                    FilterMethod::Nearest => &self.nearest_layout,
+                    FilterMethod::Linear => &self.linear_layout,
+                };
 
-            for group in &self.nearest {
-                render_pass.set_bind_group(1, group.atlas.as_ref(), &[]);
-                render_pass.draw(0..6, offset..offset + group.instance_count as u32);
-
-                offset += group.instance_count as u32;
+                render_pass.set_bind_group(0, layout, &[]);
+                current_filter = Some(group.filter);
             }
-        }
 
-        if !self.linear.is_empty() {
-            render_pass.set_bind_group(0, &self.linear_layout, &[]);
-
-            for group in &self.linear {
+            if current_atlas != Some(&group.atlas) {
                 render_pass.set_bind_group(1, group.atlas.as_ref(), &[]);
-                render_pass.draw(0..6, offset..offset + group.instance_count as u32);
-
-                offset += group.instance_count as u32;
+                current_atlas = Some(&group.atlas);
             }
+
+            render_pass.draw(0..6, offset..offset + group.instance_count as u32);
+
+            offset += group.instance_count as u32;
         }
     }
 
     fn clear(&mut self) {
-        self.nearest.clear();
-        self.nearest_total = 0;
-
-        self.linear.clear();
-        self.linear_total = 0;
+        self.groups.clear();
     }
 }
 
@@ -688,4 +650,153 @@ fn add_instance(
     };
 
     instances.push(instance);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{FilterMethod, Group, push_group};
+
+    #[test]
+    fn groups_preserve_submission_order_and_coalesce_adjacent_matches() {
+        let mut groups = Vec::new();
+
+        push_group(&mut groups, &"atlas_a", FilterMethod::Linear, 2);
+        push_group(&mut groups, &"atlas_a", FilterMethod::Linear, 3);
+        push_group(&mut groups, &"atlas_a", FilterMethod::Nearest, 1);
+        push_group(&mut groups, &"atlas_b", FilterMethod::Nearest, 4);
+        push_group(&mut groups, &"atlas_b", FilterMethod::Linear, 0);
+        push_group(&mut groups, &"atlas_b", FilterMethod::Linear, 2);
+
+        assert_eq!(
+            groups,
+            vec![
+                Group {
+                    atlas: "atlas_a",
+                    filter: FilterMethod::Linear,
+                    instance_count: 5,
+                },
+                Group {
+                    atlas: "atlas_a",
+                    filter: FilterMethod::Nearest,
+                    instance_count: 1,
+                },
+                Group {
+                    atlas: "atlas_b",
+                    filter: FilterMethod::Nearest,
+                    instance_count: 4,
+                },
+                Group {
+                    atlas: "atlas_b",
+                    filter: FilterMethod::Linear,
+                    instance_count: 2,
+                },
+            ]
+        );
+    }
+
+    #[cfg(all(feature = "image", feature = "svg"))]
+    #[test]
+    fn svg_over_linear_raster_preserves_submission_order() {
+        use crate::Renderer;
+        use crate::core::image::{self, Renderer as _};
+        use crate::core::renderer::{self, Renderer as _};
+        use crate::core::svg::{self, Renderer as _};
+        use crate::core::{Color, Rectangle, Size};
+
+        use std::future::Future;
+        use std::pin::pin;
+        use std::sync::Arc;
+        use std::task::{Context, Poll, Wake, Waker};
+        use std::thread::{self, Thread};
+
+        fn block_on<F: Future>(future: F) -> F::Output {
+            struct ThreadWaker(Thread);
+
+            impl Wake for ThreadWaker {
+                fn wake(self: Arc<Self>) {
+                    self.0.unpark();
+                }
+            }
+
+            let waker = Waker::from(Arc::new(ThreadWaker(thread::current())));
+            let mut cx = Context::from_waker(&waker);
+            let mut future = pin!(future);
+
+            loop {
+                match future.as_mut().poll(&mut cx) {
+                    Poll::Ready(output) => return output,
+                    Poll::Pending => thread::park(),
+                }
+            }
+        }
+
+        let Some(mut renderer) = block_on(<Renderer as renderer::Headless>::new(
+            renderer::Settings::default(),
+            Some("wgpu"),
+        )) else {
+            return;
+        };
+
+        let size = Size::new(16u32, 16u32);
+        let bounds = Rectangle::with_size(Size::new(16.0, 16.0));
+
+        // 16x16 opaque red raster image (default FilterMethod::Linear)
+        let red_pixels: Vec<u8> = [255u8, 0, 0, 255].repeat(16 * 16);
+        let raster_handle = image::Handle::from_rgba(16, 16, red_pixels);
+        let _allocation = renderer
+            .load_image(&raster_handle)
+            .expect("load red raster image");
+
+        // 16x16 opaque blue raster image (default FilterMethod::Linear)
+        let blue_pixels: Vec<u8> = [0u8, 0, 255, 255].repeat(16 * 16);
+        let blue_handle = image::Handle::from_rgba(16, 16, blue_pixels);
+        let _blue_allocation = renderer
+            .load_image(&blue_handle)
+            .expect("load blue raster image");
+
+        // 16x16 opaque green SVG (uses FilterMethod::Nearest)
+        let green_svg = svg::Handle::from_memory(
+            br##"<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16"><rect width="16" height="16" fill="#00ff00"/></svg>"##,
+        );
+
+        let center = (8 * 16 + 8) * 4;
+
+        // Exact scenario from #3512: quad + linear raster in base layer,
+        // then an SVG in a new layer with matching bounds (which Stack::merge
+        // combines into one layer).
+        renderer.reset(bounds);
+        renderer.fill_quad(
+            renderer::Quad {
+                bounds,
+                ..renderer::Quad::default()
+            },
+            Color::from_rgb(0.2, 0.2, 0.2),
+        );
+        renderer.draw_image(image::Image::new(raster_handle.clone()), bounds, bounds);
+        renderer.with_layer(bounds, |renderer| {
+            renderer.draw_svg(svg::Svg::new(green_svg.clone()), bounds, bounds);
+        });
+
+        let pixels =
+            <Renderer as renderer::Headless>::screenshot(&mut renderer, size, 1.0, Color::BLACK);
+        let pixel = &pixels[center..center + 4];
+        assert!(
+            pixel[1] > 200 && pixel[0] < 50,
+            "expected green SVG over red linear raster, got RGBA {pixel:?}"
+        );
+
+        // Interleaved in a single layer: red linear -> green SVG -> blue linear.
+        renderer.reset(bounds);
+        renderer.draw_image(image::Image::new(raster_handle), bounds, bounds);
+        renderer.draw_svg(svg::Svg::new(green_svg), bounds, bounds);
+        renderer.draw_image(image::Image::new(blue_handle), bounds, bounds);
+
+        let pixels =
+            <Renderer as renderer::Headless>::screenshot(&mut renderer, size, 1.0, Color::BLACK);
+        let pixel = &pixels[center..center + 4];
+        assert!(
+            pixel[2] > 200 && pixel[0] < 50 && pixel[1] < 50,
+            "expected blue linear raster over green SVG, got RGBA {pixel:?}"
+        );
+    }
 }
