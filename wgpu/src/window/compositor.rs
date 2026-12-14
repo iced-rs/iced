@@ -36,6 +36,42 @@ pub fn shared_instance_and_adapter() -> Option<(wgpu::Instance, wgpu::Adapter)> 
     SHARED.get().cloned()
 }
 
+/// A window handed to wgpu as `Send` and `Sync`.
+///
+/// With wgpu's `fragile-send-sync-non-atomic-wasm` feature on (Bevy turns it
+/// on, for one), wgpu asks that of a surface's window in the browser too,
+/// which a window there is not; wasm without atomics runs on one thread.
+#[cfg(target_arch = "wasm32")]
+struct SurfaceWindow<W>(W);
+
+#[cfg(target_arch = "wasm32")]
+#[allow(unsafe_code)]
+// SAFETY: only on wasm without atomics, which has a single thread.
+unsafe impl<W> Send for SurfaceWindow<W> {}
+#[cfg(target_arch = "wasm32")]
+#[allow(unsafe_code)]
+// SAFETY: only on wasm without atomics, which has a single thread.
+unsafe impl<W> Sync for SurfaceWindow<W> {}
+
+#[cfg(target_arch = "wasm32")]
+impl<W: wgpu::rwh::HasWindowHandle> wgpu::rwh::HasWindowHandle for SurfaceWindow<W> {
+    fn window_handle(&self) -> Result<wgpu::rwh::WindowHandle<'_>, wgpu::rwh::HandleError> {
+        self.0.window_handle()
+    }
+}
+
+/// The window as wgpu takes it: wrapped in the browser only.
+#[cfg(target_arch = "wasm32")]
+fn surface_window<W: compositor::Window>(window: W) -> SurfaceWindow<W> {
+    SurfaceWindow(window)
+}
+
+/// The window as wgpu takes it: wrapped in the browser only.
+#[cfg(not(target_arch = "wasm32"))]
+fn surface_window<W: compositor::Window>(window: W) -> W {
+    window
+}
+
 /// A window graphics backend for iced powered by `wgpu`.
 pub struct Compositor {
     instance: wgpu::Instance,
@@ -108,7 +144,9 @@ impl Compositor {
 
         #[allow(unsafe_code)]
         let compatible_surface = instance
-            .create_surface(wgpu::SurfaceTarget::Window(Box::new(compatible_window)))
+            .create_surface(wgpu::SurfaceTarget::Window(Box::new(surface_window(
+                compatible_window,
+            ))))
             .ok();
 
         let power_preference = match settings.power_preference {
@@ -341,7 +379,9 @@ impl graphics::Compositor for Compositor {
 
     fn create_surface(&mut self, window: impl compositor::Window) -> Self::Surface {
         self.instance
-            .create_surface(wgpu::SurfaceTarget::Window(Box::new(window)))
+            .create_surface(wgpu::SurfaceTarget::Window(Box::new(surface_window(
+                window,
+            ))))
             .expect("Create surface")
     }
 
