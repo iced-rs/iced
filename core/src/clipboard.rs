@@ -51,6 +51,10 @@ pub enum Event {
 pub enum Content {
     Text(String),
     Html(String),
+    HtmlWithText {
+        html: String,
+        text: String,
+    },
     #[cfg(feature = "image")]
     Image(Image),
     Files(Vec<PathBuf>),
