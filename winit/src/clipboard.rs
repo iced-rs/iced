@@ -115,6 +115,7 @@ mod platform {
                 let result = match content {
                     Content::Text(text) => set.text(text),
                     Content::Html(html) => set.html(html, None),
+                    Content::HtmlWithText { html, text } => set.html(html, Some(text)),
                     #[cfg(feature = "image")]
                     Content::Image(image) => set.image(arboard::ImageData {
                         bytes: image.rgba.as_ref().into(),
