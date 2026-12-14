@@ -15,14 +15,15 @@ rust-version.workspace = true
 workspace = true
 
 [features]
-default = ["x11", "wayland"]
+default = ["x11", "wayland", "wayland-dlopen"]
 image = ["iced_graphics/image"]
 svg = ["iced_graphics/svg", "resvg"]
 svg-text = ["svg", "resvg/text", "resvg/system-fonts", "resvg/memmap-fonts"]
 svg-raster-images = ["svg", "resvg/raster-images"]
 geometry = ["iced_graphics/geometry"]
 x11 = ["softbuffer/x11", "softbuffer/x11-dlopen"]
-wayland = ["softbuffer/wayland", "softbuffer/wayland-dlopen"]
+wayland = ["softbuffer/wayland"]
+wayland-dlopen = ["wayland", "softbuffer/wayland-dlopen"]
 multithreading = ["vello_cpu/multithreading"]
 
 [dependencies]
