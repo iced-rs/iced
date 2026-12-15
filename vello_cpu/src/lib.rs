@@ -319,7 +319,7 @@ impl Renderer {
                             transformation,
                         } => {
                             let Some(buffer) = raw.buffer.upgrade() else {
-                                return;
+                                continue;
                             };
 
                             let transformation =
@@ -538,6 +538,13 @@ impl core::text::Renderer for Renderer {
     ) {
         let (layer, transformation) = self.layers.current_mut();
         layer.draw_text(text, position, color, clip_bounds, transformation);
+    }
+}
+
+impl graphics::text::Renderer for Renderer {
+    fn fill_raw(&mut self, raw: graphics::text::Raw) {
+        let (layer, transformation) = self.layers.current_mut();
+        layer.draw_text_raw(raw, transformation);
     }
 }
 
@@ -1355,6 +1362,80 @@ mod shadow {
     fn shadow_is_rendered() {
         assert_shadow(1.0);
         assert_shadow(2.0);
+    }
+}
+
+#[cfg(test)]
+mod raw_text {
+    use super::*;
+    use iced_graphics::core::Renderer as _;
+    use iced_graphics::core::renderer::Headless;
+    use iced_graphics::core::text::Renderer as _;
+    use iced_graphics::text::cosmic_text::{Buffer, Metrics, Shaping};
+    use iced_graphics::text::{self, Raw, Renderer as _};
+    use std::sync::{Arc, Weak};
+
+    const BOUNDS: Rectangle = Rectangle {
+        x: 0.0,
+        y: 0.0,
+        width: 96.0,
+        height: 64.0,
+    };
+
+    fn buffer() -> Buffer {
+        // Use the bundled icon font so the tests need no system fonts.
+        let mut buffer = Buffer::new_empty(Metrics::new(20.0, 24.0));
+
+        buffer.set_text(
+            &Renderer::CHECKMARK_ICON.to_string().repeat(4),
+            &text::to_attributes(Renderer::ICON_FONT),
+            Shaping::Advanced,
+            None,
+        );
+
+        buffer.shape_until_scroll(
+            text::font_system()
+                .write()
+                .expect("Write font system")
+                .raw(),
+            false,
+        );
+
+        buffer
+    }
+
+    fn screenshot(renderer: &mut Renderer, scale: f32) -> (Vec<u8>, Size<u32>) {
+        let size = Size::new(
+            (BOUNDS.width * scale) as u32,
+            (BOUNDS.height * scale) as u32,
+        );
+
+        (renderer.screenshot(size, scale, Color::TRANSPARENT), size)
+    }
+
+    #[test]
+    fn expired_raw_text_is_skipped() {
+        let buffer = Arc::new(buffer());
+
+        let mut renderer = Renderer::new(renderer::Settings::default());
+        renderer.reset(BOUNDS);
+
+        // An expired buffer must not prevent the next one from drawing.
+        for buffer in [Weak::new(), Arc::downgrade(&buffer)] {
+            renderer.fill_raw(Raw {
+                buffer,
+                position: Point::ORIGIN,
+                color: Color::WHITE,
+                clip_bounds: BOUNDS,
+            });
+        }
+
+        let (pixels, _) = screenshot(&mut renderer, 1.0);
+
+        assert!(
+            pixels.as_chunks::<4>().0.iter().any(|pixel| pixel[3] > 0),
+            "No raw text was drawn"
+        );
     }
 }
 
