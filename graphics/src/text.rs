@@ -101,7 +101,10 @@ impl Text {
                 clip_bounds,
                 ..
             } => bounds.intersection(clip_bounds),
-            Text::Raw { raw, .. } => Some(raw.clip_bounds),
+            Text::Raw {
+                raw,
+                transformation,
+            } => Some(raw.clip_bounds * *transformation),
         }
     }
 }

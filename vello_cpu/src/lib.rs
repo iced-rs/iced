@@ -21,9 +21,7 @@ use crate::core::border;
 use crate::core::gradient;
 use crate::core::image;
 use crate::core::renderer;
-use crate::core::{
-    Background, Color, Font, Gradient, Point, Rectangle, Size, Transformation, Vector,
-};
+use crate::core::{Background, Color, Font, Gradient, Point, Rectangle, Transformation, Vector};
 use crate::graphics::compositor;
 use crate::graphics::mesh;
 use crate::graphics::text::{Editor, Paragraph};
@@ -322,21 +320,14 @@ impl Renderer {
                                 continue;
                             };
 
-                            let transformation =
-                                Transformation::scale(viewport.scale_factor()) * *transformation;
-
-                            let (width, height) = buffer.size();
-
-                            let clip_bounds = Rectangle::new(
-                                raw.position,
-                                Size::new(
-                                    width.unwrap_or(layer.bounds.width),
-                                    height.unwrap_or(layer.bounds.height),
-                                ),
-                            );
+                            let Some(clip_bounds) =
+                                (raw.clip_bounds * *transformation).intersection(&layer.bounds)
+                            else {
+                                continue;
+                            };
 
                             renderer.push_clip_path(
-                                &into_rect(clip_bounds * transformation).to_path(ACCURACY),
+                                &into_rect(clip_bounds * viewport.scale_factor()).to_path(ACCURACY),
                             );
 
                             self.text.draw_raw(
@@ -344,7 +335,7 @@ impl Renderer {
                                 raw.position,
                                 raw.color,
                                 renderer,
-                                transformation,
+                                Transformation::scale(viewport.scale_factor()) * *transformation,
                             );
 
                             renderer.pop_clip();
@@ -981,8 +972,8 @@ fn screenshot(renderer: &mut Renderer, viewport: &Viewport, background_color: Co
 #[cfg(test)]
 mod damage_clip {
     use super::*;
-    use iced_graphics::core::Renderer as _;
     use iced_graphics::core::renderer::Quad;
+    use iced_graphics::core::{Renderer as _, Size};
 
     fn scene() -> Renderer {
         let mut renderer = Renderer::new(renderer::Settings::default());
@@ -1280,8 +1271,8 @@ mod damage_clip {
 #[cfg(test)]
 mod shadow {
     use super::*;
-    use iced_graphics::core::Renderer as _;
     use iced_graphics::core::renderer::Quad;
+    use iced_graphics::core::{Renderer as _, Size};
 
     fn shadowed_scene() -> Renderer {
         let mut renderer = Renderer::new(renderer::Settings::default());
@@ -1368,9 +1359,9 @@ mod shadow {
 #[cfg(test)]
 mod raw_text {
     use super::*;
-    use iced_graphics::core::Renderer as _;
     use iced_graphics::core::renderer::Headless;
     use iced_graphics::core::text::Renderer as _;
+    use iced_graphics::core::{Renderer as _, Size};
     use iced_graphics::text::cosmic_text::{Buffer, Metrics, Shaping};
     use iced_graphics::text::{self, Raw, Renderer as _};
     use std::sync::{Arc, Weak};
@@ -1436,6 +1427,49 @@ mod raw_text {
             pixels.as_chunks::<4>().0.iter().any(|pixel| pixel[3] > 0),
             "No raw text was drawn"
         );
+    }
+
+    #[test]
+    fn raw_text_is_clipped_to_its_transformed_clip_bounds() {
+        let buffer = Arc::new(buffer());
+
+        // The text is wider than its clip bounds.
+        let clip_bounds = Rectangle {
+            x: 0.0,
+            y: 0.0,
+            width: 24.0,
+            height: 24.0,
+        };
+        let offset = Vector::new(32.0, 32.0);
+        let scale = 2.0;
+
+        let mut renderer = Renderer::new(renderer::Settings::default());
+        renderer.reset(BOUNDS);
+
+        renderer.with_translation(offset, |renderer| {
+            renderer.fill_raw(Raw {
+                buffer: Arc::downgrade(&buffer),
+                position: Point::ORIGIN,
+                color: Color::WHITE,
+                clip_bounds,
+            });
+        });
+
+        let (pixels, size) = screenshot(&mut renderer, scale);
+        let clip = (clip_bounds + offset) * scale;
+        let mut drawn = false;
+
+        for (i, pixel) in pixels.as_chunks::<4>().0.iter().enumerate() {
+            if pixel[3] > 0 {
+                let i = i as u32;
+                let point = Point::new((i % size.width) as f32, (i / size.width) as f32);
+
+                assert!(clip.contains(point), "Text outside clip at {point:?}");
+                drawn = true;
+            }
+        }
+
+        assert!(drawn, "No raw text was drawn");
     }
 }
 
