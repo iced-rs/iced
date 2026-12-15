@@ -124,6 +124,7 @@ where
         view: crate::space()._boxed(),
         limits: layout::Limits::new(Size::ZERO, Size::INFINITE),
         is_outdated: Cell::new(true),
+        descendant: Cell::new(false),
         has_overlay: false,
     }
 }
@@ -136,6 +137,9 @@ where
     view: Element<'a, C::Event, Theme, Renderer>,
     limits: layout::Limits,
     is_outdated: Cell<bool>,
+    /// A nested overlay asked for a diff: pass the next one through to the
+    /// view without rebuilding it.
+    descendant: Cell<bool>,
     has_overlay: bool,
 }
 
@@ -173,13 +177,18 @@ where
 
         self.component.diff(&mut internal.state);
 
-        if self.is_outdated.get() {
+        let outdated = self.is_outdated.get();
+        let descendant = self.descendant.take();
+
+        if outdated {
             self.view = self.component.view(&internal.state)._boxed();
-            drop(internal);
-
-            tree.diff_children(std::slice::from_mut(&mut self.view));
-
             self.is_outdated.set(false);
+        }
+        drop(internal);
+
+        if outdated || descendant {
+            tree.diff_children(std::slice::from_mut(&mut self.view));
+            // A rebuilt descendant needs layout too, so drop the cached one.
             self.limits = layout::Limits::new(Size::ZERO, Size::INFINITE);
         }
     }
@@ -425,6 +434,7 @@ where
                     component: &self.component,
                     internal,
                     is_outdated: &self.is_outdated,
+                    descendant: &self.descendant,
                     raw,
                 }))
             })
@@ -439,6 +449,7 @@ where
     component: &'b C,
     internal: &'b RefCell<Internal<C::State, C::Event>>,
     is_outdated: &'b Cell<bool>,
+    descendant: &'b Cell<bool>,
     raw: overlay::Element<'b, C::Event, Theme, Renderer>,
 }
 
@@ -466,6 +477,12 @@ where
         }
 
         shell.invalidate(local_shell.invalidation());
+        if matches!(
+            local_shell.invalidation(),
+            shell::Invalidation::Layout(shell::Diff::Perform)
+        ) {
+            self.descendant.set(true);
+        }
         shell.request_redraw_at(local_shell.redraw_request());
         shell.request_input_method(local_shell.input_method());
         shell.clipboard_mut().merge(local_shell.clipboard_mut());
@@ -527,6 +544,7 @@ where
                     component: self.component,
                     internal: self.internal,
                     is_outdated: self.is_outdated,
+                    descendant: self.descendant,
                     raw,
                 }))
             })
