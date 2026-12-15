@@ -81,8 +81,8 @@ fn scenes() -> Vec<Scene> {
             },
             background: white,
             budget: Budget {
-                pixels: 157,
-                deviation: 47_058,
+                pixels: 0,
+                deviation: 5_281,
             },
         },
         Scene {
@@ -97,8 +97,8 @@ fn scenes() -> Vec<Scene> {
             },
             background: Background::Color(Color::from_rgba(1.0, 1.0, 1.0, 0.5)),
             budget: Budget {
-                pixels: 138,
-                deviation: 47_500,
+                pixels: 0,
+                deviation: 6_124,
             },
         },
         Scene {
