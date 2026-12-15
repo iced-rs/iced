@@ -31,6 +31,7 @@ use crate::graphics::{Shell, Text, Viewport};
 
 use vello_cpu::kurbo;
 
+use std::borrow::Cow;
 use std::collections::VecDeque;
 use std::num::NonZeroU32;
 
@@ -664,28 +665,131 @@ pub struct Compositor {
 }
 
 #[derive(Debug, Clone)]
-struct Frame {
+struct Frame<'a> {
+    viewport: Viewport,
     background: Color,
-    layers: Vec<layer::Layer>,
+    layers: Cow<'a, [layer::Layer]>,
 }
 
-impl Frame {
-    fn damage(&self, layers: &[layer::Layer]) -> Vec<Rectangle> {
-        graphics::damage::diff(
-            &self.layers,
-            layers,
-            |layer| vec![layer.bounds],
-            layer::Layer::damage,
-        )
+impl Frame<'_> {
+    fn damage(&self, previous: Option<&Frame<'_>>) -> Vec<softbuffer::Rect> {
+        let logical = previous
+            .and_then(|previous| {
+                (self.viewport.scale_factor() == previous.viewport.scale_factor()
+                    && previous.background == self.background)
+                    .then(|| {
+                        graphics::damage::diff(
+                            &previous.layers,
+                            &self.layers,
+                            |layer| vec![layer.bounds],
+                            layer::Layer::damage,
+                        )
+                    })
+            })
+            .unwrap_or_else(|| vec![Rectangle::with_size(self.viewport.logical_size())]);
+
+        physical_damage(logical, &self.viewport).collect()
+    }
+
+    fn into_owned(self) -> Frame<'static> {
+        Frame {
+            viewport: self.viewport,
+            background: self.background,
+            layers: Cow::Owned(self.layers.into_owned()),
+        }
     }
 }
 
 pub struct Surface {
     window: softbuffer::Surface<Box<dyn compositor::Display>, Box<dyn compositor::Window>>,
+    swapchain: Swapchain,
+}
+
+pub struct Swapchain {
     renderer: vello_cpu::RenderContext,
     resources: vello_cpu::Resources,
-    frames: VecDeque<Frame>,
+    frames: VecDeque<Frame<'static>>,
     max_age: u8,
+}
+
+impl Swapchain {
+    pub fn new() -> Self {
+        Self {
+            renderer: vello_cpu::RenderContext::new(1, 1),
+            resources: vello_cpu::Resources::new(),
+            frames: VecDeque::new(),
+            max_age: 0,
+        }
+    }
+
+    pub fn configure(&mut self, width: u16, height: u16) {
+        self.renderer.reset_with(vello_cpu::ResetOptions {
+            size: Some((width, height)),
+            shrink: true,
+        });
+
+        // The back buffers are reallocated, so all frame history is invalid.
+        self.frames.clear();
+        self.max_age = 0;
+    }
+
+    pub fn render(
+        &mut self,
+        age: u8,
+        viewport: &Viewport,
+        background: Color,
+        renderer: &mut Renderer,
+        buffer: &mut [u8],
+    ) -> Option<Vec<softbuffer::Rect>> {
+        let old_frame = {
+            self.max_age = self.max_age.max(age);
+            self.frames.truncate(self.max_age as usize);
+
+            if age > 0 {
+                self.frames.get(age as usize - 1)
+            } else {
+                None
+            }
+        };
+
+        let new_frame = Frame {
+            viewport: viewport.clone(),
+            background,
+            layers: Cow::Borrowed(renderer.layers()),
+        };
+
+        let buffer_damage = new_frame.damage(old_frame);
+
+        let screen_damage = if age <= 1 {
+            None
+        } else {
+            Some(new_frame.damage(self.frames.front()))
+        };
+
+        if screen_damage.as_ref().unwrap_or(&buffer_damage).is_empty() {
+            return None;
+        }
+
+        self.frames.push_front(new_frame.into_owned());
+
+        draw_to_buffer(
+            renderer,
+            &mut self.renderer,
+            &mut self.resources,
+            viewport,
+            background,
+            buffer,
+            &buffer_damage,
+        );
+
+        Some(screen_damage.unwrap_or(buffer_damage))
+    }
+}
+
+impl Default for Swapchain {
+    fn default() -> Self {
+        Self::new()
+    }
 }
 
 impl graphics::Compositor for Compositor {
@@ -728,10 +832,7 @@ impl graphics::Compositor for Compositor {
 
         Surface {
             window,
-            renderer: vello_cpu::RenderContext::new(1, 1),
-            resources: vello_cpu::Resources::new(),
-            frames: VecDeque::new(),
-            max_age: 0,
+            swapchain: Swapchain::new(),
         }
     }
 
@@ -744,11 +845,7 @@ impl graphics::Compositor for Compositor {
             )
             .expect("Resize surface");
 
-        surface.renderer = vello_cpu::RenderContext::new(width as u16, height as u16);
-
-        // The back buffers are reallocated, so all frame history is invalid.
-        surface.frames.clear();
-        surface.max_age = 0;
+        surface.swapchain.configure(width as u16, height as u16);
     }
 
     fn information(&self) -> compositor::Information {
@@ -762,7 +859,7 @@ impl graphics::Compositor for Compositor {
         &mut self,
         renderer: &mut Self::Renderer,
         surface: &mut Self::Surface,
-        viewport: &iced_graphics::Viewport,
+        viewport: &Viewport,
         background_color: core::Color,
         on_pre_present: impl FnOnce(),
     ) -> Result<(), compositor::SurfaceError> {
@@ -771,69 +868,19 @@ impl graphics::Compositor for Compositor {
             .buffer_mut()
             .map_err(|_| compositor::SurfaceError::Lost)?;
 
-        let age = buffer.age();
-
-        let old_frame = {
-            surface.max_age = surface.max_age.max(age);
-            surface.frames.truncate(surface.max_age as usize);
-
-            if age > 0 {
-                surface.frames.get(age as usize - 1)
-            } else {
-                None
-            }
-        };
-
-        let damage = old_frame
-            .and_then(|last_frame| {
-                (last_frame.background == background_color)
-                    .then(|| last_frame.damage(renderer.layers()))
-            })
-            .unwrap_or_else(|| vec![Rectangle::with_size(viewport.logical_size())]);
-
-        let buffer_damage = if damage.is_empty() {
-            vec![]
-        } else {
-            physical_damage(damage, viewport).collect()
-        };
-
-        let screen_damage = if age <= 1 {
-            None
-        } else {
-            let damage = surface
-                .frames
-                .front()
-                .and_then(|current_frame| {
-                    (current_frame.background == background_color)
-                        .then(|| current_frame.damage(renderer.layers()))
-                })
-                .unwrap_or_else(|| vec![Rectangle::with_size(viewport.logical_size())]);
-
-            Some(physical_damage(damage, viewport).collect())
-        };
-
-        if screen_damage.as_ref().unwrap_or(&buffer_damage).is_empty() {
-            return Ok(());
-        }
-
-        surface.frames.push_front(Frame {
-            background: background_color,
-            layers: renderer.layers().to_vec(),
-        });
-
-        draw_to_buffer(
-            renderer,
-            &mut surface.renderer,
-            &mut surface.resources,
+        let Some(damage) = surface.swapchain.render(
+            buffer.age(),
             viewport,
             background_color,
+            renderer,
             bytemuck::cast_slice_mut(&mut buffer),
-            &buffer_damage,
-        );
+        ) else {
+            return Ok(());
+        };
 
         on_pre_present();
         buffer
-            .present_with_damage(&screen_damage.unwrap_or(buffer_damage))
+            .present_with_damage(&damage)
             .map_err(|_| compositor::SurfaceError::Lost)
     }
 
