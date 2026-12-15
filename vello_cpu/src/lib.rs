@@ -138,9 +138,15 @@ impl Renderer {
                         renderer.set_paint(into_color(quad.border.color));
                         renderer.set_stroke(kurbo::Stroke::new(f64::from(quad.border.width)));
 
+                        let half = quad.border.width / 2.0;
                         let border_rect = into_rounded_rect(
-                            bounds.shrink(quad.border.width / 2.0),
-                            quad.border.radius,
+                            bounds.shrink(half),
+                            border::Radius {
+                                top_left: (quad.border.radius.top_left - half).max(0.0),
+                                top_right: (quad.border.radius.top_right - half).max(0.0),
+                                bottom_right: (quad.border.radius.bottom_right - half).max(0.0),
+                                bottom_left: (quad.border.radius.bottom_left - half).max(0.0),
+                            },
                         );
 
                         renderer.stroke_path(&border_rect);
