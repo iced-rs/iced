@@ -1,0 +1,13 @@
+[package]
+name = "raw_text_cpu"
+version = "0.1.0"
+authors.workspace = true
+edition = "2024"
+publish = false
+
+[dependencies]
+iced.workspace = true
+iced.features = ["advanced"]
+
+[lints]
+workspace = true

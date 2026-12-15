@@ -586,6 +586,52 @@ mod tests {
     }
 
     #[test]
+    fn moved_raw_text_damages_both_transformed_clips() {
+        let bounds = Rectangle {
+            x: 0.0,
+            y: 0.0,
+            width: 100.0,
+            height: 100.0,
+        };
+
+        let raw = graphics::text::Raw {
+            buffer: std::sync::Weak::new(),
+            position: Point::ORIGIN,
+            color: Color::BLACK,
+            clip_bounds: Rectangle {
+                x: 0.0,
+                y: 0.0,
+                width: 32.0,
+                height: 16.0,
+            },
+        };
+
+        let mut previous = layer(bounds);
+        previous.draw_text_raw(raw.clone(), Transformation::scale(2.0));
+
+        let mut current = layer(bounds);
+        current.draw_text_raw(raw, Transformation::translate(64.0, 24.0));
+
+        assert_eq!(
+            Layer::damage(&previous, &current),
+            vec![
+                Rectangle {
+                    x: 0.0,
+                    y: 0.0,
+                    width: 64.0,
+                    height: 32.0
+                },
+                Rectangle {
+                    x: 64.0,
+                    y: 24.0,
+                    width: 32.0,
+                    height: 16.0
+                },
+            ],
+        );
+    }
+
+    #[test]
     fn shadow_change_expands_damage() {
         let bounds = Rectangle {
             x: -10.0,

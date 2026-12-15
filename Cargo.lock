@@ -4411,6 +4411,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "raw_text_cpu"
+version = "0.1.0"
+dependencies = [
+ "iced",
+]
+
+[[package]]
 name = "rayon"
 version = "1.12.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
