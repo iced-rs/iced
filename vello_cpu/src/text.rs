@@ -193,7 +193,10 @@ fn draw(
     for run in buffer.layout_runs() {
         for glyph in run.glyphs {
             let physical_glyph = glyph.physical(
-                (position.x - scroll.horizontal, position.y),
+                (
+                    position.x - scroll.horizontal * transformation.scale_factor(),
+                    position.y,
+                ),
                 transformation.scale_factor(),
             );
 

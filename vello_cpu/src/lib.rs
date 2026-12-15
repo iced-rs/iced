@@ -1362,7 +1362,7 @@ mod raw_text {
     use iced_graphics::core::renderer::Headless;
     use iced_graphics::core::text::Renderer as _;
     use iced_graphics::core::{Renderer as _, Size};
-    use iced_graphics::text::cosmic_text::{Buffer, Metrics, Shaping};
+    use iced_graphics::text::cosmic_text::{Buffer, Metrics, Scroll, Shaping};
     use iced_graphics::text::{self, Raw, Renderer as _};
     use std::sync::{Arc, Weak};
 
@@ -1470,6 +1470,41 @@ mod raw_text {
         }
 
         assert!(drawn, "No raw text was drawn");
+    }
+
+    #[test]
+    fn horizontal_scroll_is_scaled() {
+        let draw = |buffer: Buffer, x: f32| {
+            let buffer = Arc::new(buffer);
+
+            let mut renderer = Renderer::new(renderer::Settings::default());
+            renderer.reset(BOUNDS);
+
+            renderer.fill_raw(Raw {
+                buffer: Arc::downgrade(&buffer),
+                position: Point::new(x, 0.0),
+                color: Color::WHITE,
+                clip_bounds: BOUNDS,
+            });
+
+            screenshot(&mut renderer, 2.0).0
+        };
+
+        let mut scrolled = buffer();
+        scrolled.set_scroll(Scroll::new(0, 0.0, 24.0));
+        scrolled.shape_until_scroll(
+            text::font_system()
+                .write()
+                .expect("Write font system")
+                .raw(),
+            false,
+        );
+
+        // Scrolling the text must be the same as moving it, at any scale.
+        assert!(
+            draw(scrolled, 32.0) == draw(buffer(), 8.0),
+            "Scrolled text is misplaced"
+        );
     }
 }
 
