@@ -3,7 +3,7 @@
 use iced_graphics::Viewport;
 use iced_graphics::core::Renderer as _;
 use iced_graphics::core::renderer::{Quad, Scale, Settings};
-use iced_graphics::core::{Background, Color, Rectangle, Size};
+use iced_graphics::core::{Background, Color, Rectangle, Shadow, Size, Vector};
 use iced_vello_cpu::{Renderer, Swapchain};
 use std::path::{Path, PathBuf};
 
@@ -11,6 +11,12 @@ const BACKGROUND: Color = Color::from_rgb(0.1, 0.1, 0.1);
 const TRANSLUCENT: Color = Color::from_rgba(0.1, 0.1, 0.1, 0.5);
 const RED: Color = Color::from_rgb(1.0, 0.0, 0.0);
 const BLUE: Color = Color::from_rgb(0.0, 0.0, 1.0);
+const LAYER: Rectangle = Rectangle {
+    x: 0.0,
+    y: 0.0,
+    width: 100.0,
+    height: 100.0,
+};
 const GAP: u32 = 8;
 const THRESHOLD: u8 = 64;
 const AMPLIFY: u32 = 8;
@@ -94,6 +100,47 @@ fn wide_stroke_damage_covers_ink() {
         |r| draw_stroke(r, RED),
         |r| draw_stroke(r, BLUE),
     );
+}
+
+#[test]
+fn shadow_outside_layer_is_repainted() {
+    for scale in [1.0, 2.0] {
+        incremental(
+            "shadow_outside_layer_is_repainted",
+            scale,
+            BACKGROUND,
+            |r| {
+                draw_layered_quad(
+                    r,
+                    Rectangle {
+                        x: 10.0,
+                        y: 10.0,
+                        width: 30.0,
+                        height: 30.0,
+                    },
+                    Shadow::default(),
+                    RED,
+                );
+            },
+            |r| {
+                draw_layered_quad(
+                    r,
+                    Rectangle {
+                        x: 110.0,
+                        y: 35.0,
+                        width: 30.0,
+                        height: 30.0,
+                    },
+                    Shadow {
+                        color: Color::from_rgba(0.0, 0.0, 0.0, 0.75),
+                        offset: Vector::new(-40.0, 0.0),
+                        blur_radius: 20.0,
+                    },
+                    RED,
+                );
+            },
+        );
+    }
 }
 
 fn incremental(
@@ -282,4 +329,18 @@ fn draw_stroke(renderer: &mut Renderer, color: Color) {
         .with_color(color);
     frame.stroke(&path, stroke);
     renderer.draw_geometry(frame.into_geometry());
+}
+
+fn draw_layered_quad(renderer: &mut Renderer, bounds: Rectangle, shadow: Shadow, color: Color) {
+    renderer.start_layer(LAYER);
+    renderer.fill_quad(
+        Quad {
+            bounds,
+            shadow,
+            snap: false,
+            ..Default::default()
+        },
+        Background::Color(color),
+    );
+    renderer.end_layer();
 }

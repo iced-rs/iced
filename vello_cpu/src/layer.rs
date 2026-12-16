@@ -233,11 +233,9 @@ impl Layer {
             &previous.quads,
             &current.quads,
             |(quad, _)| {
-                let Some(bounds) = quad.bounds.expand(1.0).intersection(&layer_bounds) else {
-                    return vec![];
-                };
+                let bounds = quad.bounds.expand(1.0);
 
-                vec![if quad.shadow.color.a > 0.0 {
+                let bounds = if quad.shadow.color.a > 0.0 {
                     // The shadow is drawn as a blurred, rounded rectangle,
                     // and its blur is cut off at 2.5 times its standard
                     // deviation
@@ -250,7 +248,9 @@ impl Layer {
                     )
                 } else {
                     bounds
-                }]
+                };
+
+                bounds.intersection(&layer_bounds).into_iter().collect()
             },
             |(quad_a, background_a), (quad_b, background_b)| {
                 quad_a == quad_b && background_a == background_b
