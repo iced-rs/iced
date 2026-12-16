@@ -158,7 +158,7 @@ fn incremental(
             .zip(&full)
             .position(|(a, b)| a != b)
             .expect("buffers differ");
-        let composed = compose(&incremental, &full, physical);
+        let composed = compose(&full, &incremental, physical);
         let path = write_shot(name, scale, &composed, physical);
         panic!(
             "incremental render diverged from a full render: {differing} differing bytes, first differing pixel at index {}, side by side in {}",
@@ -208,7 +208,7 @@ fn compose(reference: &[u8], candidate: &[u8], side: u32) -> Vec<u8> {
                 width,
                 y,
                 side * 2 + GAP * 2 + x,
-                if exceeds { [255, 0, 0] } else { difference },
+                if exceeds { [255, 255, 255] } else { difference },
             );
         }
     }
