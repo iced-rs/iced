@@ -4,6 +4,7 @@ use crate::graphics::cache::{self, Cached};
 use crate::graphics::geometry::fill::{self, Fill};
 use crate::graphics::geometry::stroke::{self, Stroke};
 use crate::graphics::geometry::{self, Path, Style};
+use crate::graphics::text;
 use crate::graphics::{self, Gradient, Image, Text};
 
 use vello_cpu::kurbo;
@@ -214,7 +215,7 @@ impl geometry::frame::Backend for Frame {
                 )
             };
 
-            self.text.push(Text::Cached {
+            self.text.push(Text::Cached(text::cache::Text {
                 content: text.content,
                 bounds,
                 color: text.color,
@@ -227,7 +228,7 @@ impl geometry::frame::Backend for Frame {
                 wrapping: text.wrapping,
                 ellipsis: text.ellipsis,
                 clip_bounds: self.clip_bounds,
-            });
+            }));
         } else {
             text.draw_with(|path, color| self.fill(&path, color));
         }

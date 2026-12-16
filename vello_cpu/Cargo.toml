@@ -40,3 +40,7 @@ resvg.optional = true
 
 [dev-dependencies]
 image = { workspace = true, features = ["png"] }
+
+[[test]]
+name = "incremental"
+required-features = ["geometry"]

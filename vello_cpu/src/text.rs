@@ -1,6 +1,4 @@
-use crate::core::alignment;
-use crate::core::text::{Alignment, Ellipsis, Shaping, Wrapping};
-use crate::core::{Color, Font, Pixels, Point, Rectangle, Transformation};
+use crate::core::{Color, Point, Rectangle, Transformation};
 use crate::graphics::text::cache::{self, Cache};
 use crate::graphics::text::cosmic_text;
 use crate::graphics::text::editor;
@@ -25,6 +23,10 @@ impl Pipeline {
             glyph_cache: GlyphCache::new(),
             cache: RefCell::new(Cache::new()),
         }
+    }
+
+    pub fn cache(&self) -> &RefCell<Cache> {
+        &self.cache
     }
 
     // TODO: Shared engine
@@ -90,60 +92,22 @@ impl Pipeline {
 
     pub fn draw_cached(
         &mut self,
-        content: &str,
-        bounds: Rectangle,
-        color: Color,
-        size: Pixels,
-        line_height: Pixels,
-        font: Font,
-        align_x: Alignment,
-        align_y: alignment::Vertical,
-        shaping: Shaping,
-        wrapping: Wrapping,
-        ellipsis: Ellipsis,
+        text: &cache::Text,
         renderer: &mut vello_cpu::RenderContext,
         transformation: Transformation,
     ) {
-        let line_height = f32::from(line_height);
-
         let mut font_system = font_system().write().expect("Write font system");
         let font_system = font_system.raw();
 
-        let key = cache::Key {
-            bounds: bounds.size(),
-            content,
-            font,
-            size: size.into(),
-            line_height,
-            shaping,
-            wrapping,
-            ellipsis,
-            align_x,
-        };
-
+        let key = text.key();
         let (_, entry) = self.cache.get_mut().allocate(font_system, key);
-
-        let width = entry.min_bounds.width;
-        let height = entry.min_bounds.height;
-
-        let x = match align_x {
-            Alignment::Default | Alignment::Left | Alignment::Justified => bounds.x,
-            Alignment::Center => bounds.x - width / 2.0,
-            Alignment::Right => bounds.x - width,
-        };
-
-        let y = match align_y {
-            alignment::Vertical::Top => bounds.y,
-            alignment::Vertical::Center => bounds.y - height / 2.0,
-            alignment::Vertical::Bottom => bounds.y - height,
-        };
 
         draw(
             font_system,
             &mut self.glyph_cache,
             &entry.buffer,
-            Point::new(x, y),
-            color,
+            text.visible_bounds(entry.min_bounds).position(),
+            text.color,
             renderer,
             transformation,
         );

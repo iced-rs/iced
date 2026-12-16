@@ -1,5 +1,3 @@
-use crate::core::alignment;
-use crate::core::text::Alignment;
 use crate::core::{Rectangle, Size, Transformation, Vector};
 use crate::graphics::cache;
 use crate::graphics::color;
@@ -469,35 +467,8 @@ fn prepare(
         .map(|section| match section {
             Text::Paragraph { paragraph, .. } => paragraph.upgrade().map(Allocation::Paragraph),
             Text::Editor { editor, .. } => editor.upgrade().map(Allocation::Editor),
-            Text::Cached {
-                content,
-                bounds,
-                size,
-                line_height,
-                font,
-                shaping,
-                wrapping,
-                ellipsis,
-                align_x,
-                ..
-            } => {
-                let (key, _) = buffer_cache.allocate(
-                    font_system,
-                    text_cache::Key {
-                        content,
-                        size: f32::from(*size),
-                        line_height: f32::from(*line_height),
-                        font: *font,
-                        align_x: *align_x,
-                        bounds: Size {
-                            width: bounds.width,
-                            height: bounds.height,
-                        },
-                        shaping: *shaping,
-                        wrapping: *wrapping,
-                        ellipsis: *ellipsis,
-                    },
-                );
+            Text::Cached(cached) => {
+                let (key, _) = buffer_cache.allocate(font_system, cached.key());
 
                 Some(Allocation::Cache(key))
             }
@@ -555,40 +526,19 @@ fn prepare(
                         *transformation,
                     )
                 }
-                Text::Cached {
-                    bounds,
-                    align_x,
-                    align_y,
-                    color,
-                    clip_bounds,
-                    ..
-                } => {
+                Text::Cached(cached) => {
                     let Some(Allocation::Cache(key)) = allocation else {
                         return None;
                     };
 
                     let entry = buffer_cache.get(key).expect("Get cached buffer");
 
-                    let mut position = bounds.position();
-
-                    position.x = match align_x {
-                        Alignment::Default | Alignment::Left | Alignment::Justified => position.x,
-                        Alignment::Center => position.x - entry.min_bounds.width / 2.0,
-                        Alignment::Right => position.x - entry.min_bounds.width,
-                    };
-
-                    position.y = match align_y {
-                        alignment::Vertical::Top => position.y,
-                        alignment::Vertical::Center => position.y - entry.min_bounds.height / 2.0,
-                        alignment::Vertical::Bottom => position.y - entry.min_bounds.height,
-                    };
-
                     (
                         &entry.buffer,
                         None,
-                        position,
-                        *color,
-                        *clip_bounds,
+                        cached.visible_bounds(entry.min_bounds).position(),
+                        cached.color,
+                        cached.clip_bounds,
                         Transformation::IDENTITY,
                     )
                 }

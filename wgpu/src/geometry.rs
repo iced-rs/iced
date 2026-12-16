@@ -7,6 +7,7 @@ use crate::graphics::geometry::fill::{self, Fill};
 use crate::graphics::geometry::{self, LineCap, LineDash, LineJoin, Path, Stroke, Style};
 use crate::graphics::gradient::{self, Gradient};
 use crate::graphics::mesh::{self, Mesh};
+use crate::graphics::text::cache as text_cache;
 use crate::graphics::{Image, Text};
 use crate::text;
 
@@ -302,7 +303,7 @@ impl geometry::frame::Backend for Frame {
                 )
             };
 
-            self.text.push(Text::Cached {
+            self.text.push(Text::Cached(text_cache::Text {
                 content: text.content,
                 bounds,
                 color: text.color,
@@ -315,7 +316,7 @@ impl geometry::frame::Backend for Frame {
                 wrapping: text.wrapping,
                 ellipsis: text.ellipsis,
                 clip_bounds: self.clip_bounds,
-            });
+            }));
         } else {
             text.draw_with(|path, color| self.fill(&path, color));
         }

@@ -2,12 +2,13 @@ use crate::core::renderer::Quad;
 use crate::core::{self, Background, Border, Color, Point, Rectangle, Shadow, Svg, Transformation};
 use crate::graphics::damage;
 use crate::graphics::layer;
-use crate::graphics::text::{Editor, Paragraph, Text};
+use crate::graphics::text::{self, Editor, Paragraph, Text, cache};
 use crate::graphics::{self, Image};
 
 #[cfg(feature = "geometry")]
 use crate::geometry;
 
+use std::cell::RefCell;
 use std::sync::Arc;
 
 pub type Stack = layer::Stack<Layer>;
@@ -93,7 +94,7 @@ impl Layer {
         clip_bounds: Rectangle,
         transformation: Transformation,
     ) {
-        let text = Text::Cached {
+        let text = Text::Cached(cache::Text {
             content: text.content,
             bounds: Rectangle::new(position, text.bounds) * transformation,
             color,
@@ -106,7 +107,7 @@ impl Layer {
             wrapping: text.wrapping,
             ellipsis: text.ellipsis,
             clip_bounds: clip_bounds * transformation,
-        };
+        });
 
         self.text.push(Item::Live(text));
     }
@@ -222,7 +223,11 @@ impl Layer {
         ));
     }
 
-    pub fn damage(previous: &Self, current: &Self) -> Vec<Rectangle> {
+    pub fn damage(
+        previous: &Self,
+        current: &Self,
+        text_cache: &RefCell<text::Cache>,
+    ) -> Vec<Rectangle> {
         if previous.bounds != current.bounds {
             return vec![previous.bounds, current.bounds];
         }
@@ -263,7 +268,7 @@ impl Layer {
             |item| {
                 item.as_slice()
                     .iter()
-                    .filter_map(Text::visible_bounds)
+                    .filter_map(|text| text.visible_bounds(text_cache))
                     .map(|bounds| bounds * item.transformation())
                     .collect()
             },
@@ -272,7 +277,7 @@ impl Layer {
                     text_a.as_slice(),
                     text_b.as_slice(),
                     |text| {
-                        text.visible_bounds()
+                        text.visible_bounds(text_cache)
                             .into_iter()
                             .map(|bounds| bounds * text_a.transformation())
                             .collect()
@@ -475,6 +480,10 @@ mod tests {
         }
     }
 
+    fn text_cache() -> RefCell<text::Cache> {
+        RefCell::new(text::Cache::new())
+    }
+
     #[test]
     fn identical_layers_have_no_damage() {
         let mut layer = layer(Rectangle {
@@ -493,7 +502,7 @@ mod tests {
             background(),
         ));
 
-        assert!(Layer::damage(&layer, &layer).is_empty());
+        assert!(Layer::damage(&layer, &layer, &text_cache()).is_empty());
     }
 
     #[test]
@@ -512,7 +521,7 @@ mod tests {
         });
 
         assert_eq!(
-            Layer::damage(&previous, &current),
+            Layer::damage(&previous, &current, &text_cache()),
             vec![previous.bounds, current.bounds],
         );
     }
@@ -549,7 +558,7 @@ mod tests {
         ));
 
         assert_eq!(
-            Layer::damage(&previous, &current),
+            Layer::damage(&previous, &current, &text_cache()),
             vec![
                 Rectangle {
                     x: -1.0,
@@ -590,7 +599,7 @@ mod tests {
         ));
 
         assert_eq!(
-            Layer::damage(&previous, &current),
+            Layer::damage(&previous, &current, &text_cache()),
             vec![Rectangle {
                 x: -1.0,
                 y: -1.0,
@@ -628,7 +637,7 @@ mod tests {
         current.quads.push((shadowed, background()));
 
         assert_eq!(
-            Layer::damage(&previous, &current),
+            Layer::damage(&previous, &current, &text_cache()),
             vec![
                 Rectangle {
                     x: -1.0,
@@ -677,7 +686,7 @@ mod tests {
         current.images.push(make_image(1));
 
         assert_eq!(
-            Layer::damage(&previous, &current),
+            Layer::damage(&previous, &current, &text_cache()),
             vec![
                 Rectangle {
                     x: 9.0,
@@ -736,11 +745,11 @@ mod tests {
         };
 
         // Same pointer, same bounds and transformation: no damage.
-        assert!(Layer::damage(&with_cache(&cache), &with_cache(&cache)).is_empty());
+        assert!(Layer::damage(&with_cache(&cache), &with_cache(&cache), &text_cache()).is_empty());
 
         // Same content but a different pointer: damage.
         let other: Arc<[geometry::Primitive]> = Arc::from(vec![fill_primitive()]);
 
-        assert!(!Layer::damage(&with_cache(&cache), &with_cache(&other)).is_empty());
+        assert!(!Layer::damage(&with_cache(&cache), &with_cache(&other), &text_cache()).is_empty());
     }
 }

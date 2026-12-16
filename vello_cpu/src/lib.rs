@@ -32,6 +32,7 @@ use crate::graphics::{Shell, Text, Viewport};
 use vello_cpu::kurbo;
 
 use std::borrow::Cow;
+use std::cell::RefCell;
 use std::collections::VecDeque;
 use std::num::NonZeroU32;
 
@@ -273,40 +274,14 @@ impl Renderer {
 
                             renderer.pop_clip();
                         }
-                        Text::Cached {
-                            content,
-                            bounds,
-                            color,
-                            size,
-                            line_height,
-                            font,
-                            align_x,
-                            align_y,
-                            shaping,
-                            wrapping,
-                            ellipsis,
-                            clip_bounds,
-                        } => {
+                        Text::Cached(cached) => {
                             let transformation = Transformation::scale(viewport.scale_factor())
                                 * item.transformation();
 
-                            renderer.push_clip_rect(&into_rect(*clip_bounds * transformation));
+                            renderer
+                                .push_clip_rect(&into_rect(cached.clip_bounds * transformation));
 
-                            self.text.draw_cached(
-                                content,
-                                *bounds,
-                                *color,
-                                *size,
-                                *line_height,
-                                *font,
-                                *align_x,
-                                *align_y,
-                                *shaping,
-                                *wrapping,
-                                *ellipsis,
-                                renderer,
-                                transformation,
-                            );
+                            self.text.draw_cached(cached, renderer, transformation);
 
                             renderer.pop_clip();
                         }
@@ -672,7 +647,11 @@ struct Frame<'a> {
 }
 
 impl Frame<'_> {
-    fn damage(&self, previous: Option<&Frame<'_>>) -> Vec<softbuffer::Rect> {
+    fn damage(
+        &self,
+        previous: Option<&Frame<'_>>,
+        text_cache: &RefCell<graphics::text::Cache>,
+    ) -> Vec<softbuffer::Rect> {
         let logical = previous
             .and_then(|previous| {
                 (self.viewport.scale_factor() == previous.viewport.scale_factor()
@@ -682,7 +661,7 @@ impl Frame<'_> {
                             &previous.layers,
                             &self.layers,
                             |layer| vec![layer.bounds],
-                            layer::Layer::damage,
+                            |previous, current| layer::Layer::damage(previous, current, text_cache),
                         )
                     })
             })
@@ -752,18 +731,20 @@ impl Swapchain {
             }
         };
 
+        renderer.layers.flush();
+
         let new_frame = Frame {
             viewport: viewport.clone(),
             background,
-            layers: Cow::Borrowed(renderer.layers()),
+            layers: Cow::Borrowed(renderer.layers.as_slice()),
         };
 
-        let buffer_damage = new_frame.damage(old_frame);
+        let buffer_damage = new_frame.damage(old_frame, renderer.text.cache());
 
         let screen_damage = if age <= 1 {
             None
         } else {
-            Some(new_frame.damage(self.frames.front()))
+            Some(new_frame.damage(self.frames.front(), renderer.text.cache()))
         };
 
         if screen_damage.as_ref().unwrap_or(&buffer_damage).is_empty() {

@@ -9,12 +9,12 @@ pub use paragraph::Paragraph;
 
 pub use cosmic_text;
 
-use crate::core::alignment;
 use crate::core::font::{self, Font};
 use crate::core::text::{Alignment, Ellipsis, Shaping, Wrapping};
 use crate::core::{Color, Pixels, Point, Rectangle, Size, Transformation};
 
 use std::borrow::Cow;
+use std::cell::RefCell;
 use std::collections::HashSet;
 use std::sync::{Arc, OnceLock, RwLock, Weak};
 
@@ -40,32 +40,7 @@ pub enum Text {
         transformation: Transformation,
     },
     /// Some cached text.
-    Cached {
-        /// The contents of the text.
-        content: String,
-        /// The bounds of the text.
-        bounds: Rectangle,
-        /// The color of the text.
-        color: Color,
-        /// The size of the text in logical pixels.
-        size: Pixels,
-        /// The line height of the text.
-        line_height: Pixels,
-        /// The font of the text.
-        font: Font,
-        /// The horizontal alignment of the text.
-        align_x: Alignment,
-        /// The vertical alignment of the text.
-        align_y: alignment::Vertical,
-        /// The shaping strategy of the text.
-        shaping: Shaping,
-        /// The wrapping strategy of the text.
-        wrapping: Wrapping,
-        /// The ellipsis strategy of the text.
-        ellipsis: Ellipsis,
-        /// The clip bounds of the text.
-        clip_bounds: Rectangle,
-    },
+    Cached(cache::Text),
     /// Some raw text.
     #[allow(missing_docs)]
     Raw {
@@ -76,7 +51,7 @@ pub enum Text {
 
 impl Text {
     /// Returns the visible bounds of the [`Text`].
-    pub fn visible_bounds(&self) -> Option<Rectangle> {
+    pub fn visible_bounds(&self, cache: &RefCell<Cache>) -> Option<Rectangle> {
         match self {
             Text::Paragraph {
                 position,
@@ -96,11 +71,15 @@ impl Text {
             } => Rectangle::new(*position, editor.bounds)
                 .intersection(clip_bounds)
                 .map(|bounds| bounds * *transformation),
-            Text::Cached {
-                bounds,
-                clip_bounds,
-                ..
-            } => bounds.intersection(clip_bounds),
+            Text::Cached(cached) => {
+                let mut font_system = font_system().write().expect("Write font system");
+                let mut allocated = cache.borrow_mut();
+                let (_, entry) = allocated.allocate(font_system.raw(), cached.key());
+
+                cached
+                    .visible_bounds(entry.min_bounds)
+                    .intersection(&cached.clip_bounds)
+            }
             Text::Raw { raw, .. } => Some(raw.clip_bounds),
         }
     }

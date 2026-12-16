@@ -4,6 +4,7 @@ use crate::graphics::Mesh;
 use crate::graphics::color;
 use crate::graphics::layer;
 use crate::graphics::mesh;
+use crate::graphics::text::cache as text_cache;
 use crate::graphics::text::{Editor, Paragraph};
 use crate::image::{self, Image};
 use crate::primitive::{self, Primitive};
@@ -105,7 +106,7 @@ impl Layer {
         clip_bounds: Rectangle,
         transformation: Transformation,
     ) {
-        let text = Text::Cached {
+        let text = Text::Cached(text_cache::Text {
             content: text.content,
             bounds: Rectangle::new(position, text.bounds) * transformation,
             color,
@@ -118,7 +119,7 @@ impl Layer {
             wrapping: text.wrapping,
             ellipsis: text.ellipsis,
             clip_bounds: clip_bounds * transformation,
-        };
+        });
 
         self.pending_text.push(text);
     }

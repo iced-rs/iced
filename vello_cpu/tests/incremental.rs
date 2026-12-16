@@ -2,7 +2,9 @@
 
 use iced_graphics::Viewport;
 use iced_graphics::core::Renderer as _;
+use iced_graphics::core::alignment;
 use iced_graphics::core::renderer::{Quad, Scale, Settings};
+use iced_graphics::core::text::Alignment;
 use iced_graphics::core::{Background, Color, Rectangle, Shadow, Size, Vector};
 use iced_vello_cpu::{Renderer, Swapchain};
 use std::path::{Path, PathBuf};
@@ -79,7 +81,6 @@ fn translucent_background() {
 }
 
 #[test]
-#[cfg(feature = "geometry")]
 fn thin_geometry_damage_is_not_dropped() {
     incremental(
         "thin_geometry_damage_is_not_dropped",
@@ -91,7 +92,6 @@ fn thin_geometry_damage_is_not_dropped() {
 }
 
 #[test]
-#[cfg(feature = "geometry")]
 fn wide_stroke_damage_covers_ink() {
     incremental(
         "wide_stroke_damage_covers_ink",
@@ -139,6 +139,40 @@ fn shadow_outside_layer_is_repainted() {
                     RED,
                 );
             },
+        );
+    }
+}
+
+#[test]
+fn aligned_cached_text_is_repainted() {
+    for (name, align_x, align_y) in [
+        (
+            "centered_cached_text",
+            Alignment::Default,
+            alignment::Vertical::Center,
+        ),
+        (
+            "bottom_aligned_cached_text",
+            Alignment::Default,
+            alignment::Vertical::Bottom,
+        ),
+        (
+            "horizontally_centered_cached_text",
+            Alignment::Center,
+            alignment::Vertical::Top,
+        ),
+        (
+            "right_aligned_cached_text",
+            Alignment::Right,
+            alignment::Vertical::Top,
+        ),
+    ] {
+        incremental(
+            name,
+            1.0,
+            BACKGROUND,
+            |r| draw_empty_layer(r),
+            |r| draw_cached_text(r, align_x, align_y),
         );
     }
 }
@@ -299,7 +333,6 @@ fn draw_quad(renderer: &mut Renderer, x: f32, y: f32, width: f32, height: f32, c
     );
 }
 
-#[cfg(feature = "geometry")]
 fn draw_thin_bar(renderer: &mut Renderer, color: Color) {
     use iced_graphics::core::Point;
     use iced_graphics::geometry::Frame;
@@ -311,7 +344,6 @@ fn draw_thin_bar(renderer: &mut Renderer, color: Color) {
     renderer.draw_geometry(frame.into_geometry());
 }
 
-#[cfg(feature = "geometry")]
 fn draw_stroke(renderer: &mut Renderer, color: Color) {
     use iced_graphics::core::Point;
     use iced_graphics::geometry::Frame;
@@ -341,6 +373,38 @@ fn draw_layered_quad(renderer: &mut Renderer, bounds: Rectangle, shadow: Shadow,
             ..Default::default()
         },
         Background::Color(color),
+    );
+    renderer.end_layer();
+}
+
+fn draw_empty_layer(renderer: &mut Renderer) {
+    renderer.start_layer(LAYER);
+    renderer.end_layer();
+}
+
+fn draw_cached_text(renderer: &mut Renderer, align_x: Alignment, align_y: alignment::Vertical) {
+    use iced_graphics::core::text::Renderer as _;
+    use iced_graphics::core::text::{Ellipsis, LineHeight, Shaping, Wrapping};
+    use iced_graphics::core::{Font, Pixels, Point, Text};
+
+    renderer.start_layer(LAYER);
+    renderer.fill_text(
+        Text {
+            content: "Hello World".to_string(),
+            bounds: Size::new(60.0, 20.0),
+            size: Pixels(16.0),
+            line_height: LineHeight::Absolute(Pixels(20.0)),
+            font: Font::DEFAULT,
+            align_x,
+            align_y,
+            shaping: Shaping::Basic,
+            wrapping: Wrapping::default(),
+            ellipsis: Ellipsis::default(),
+            hint_factor: None,
+        },
+        Point::new(20.0, 50.0),
+        Color::WHITE,
+        LAYER,
     );
     renderer.end_layer();
 }
