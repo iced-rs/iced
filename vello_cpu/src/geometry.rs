@@ -56,7 +56,9 @@ impl Primitive {
     pub fn visible_bounds(&self) -> Rectangle {
         match self {
             Primitive::Fill { path, .. } => into_rectangle(path.control_box()),
-            Primitive::Stroke { path, .. } => into_rectangle(path.control_box()),
+            Primitive::Stroke { path, stroke, .. } => {
+                into_rectangle(path.control_box()).expand((stroke.width / 2.0) as f32)
+            }
             Primitive::Clip { bounds, .. } => *bounds,
         }
     }

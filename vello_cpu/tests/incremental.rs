@@ -84,6 +84,18 @@ fn thin_geometry_damage_is_not_dropped() {
     );
 }
 
+#[test]
+#[cfg(feature = "geometry")]
+fn wide_stroke_damage_covers_ink() {
+    incremental(
+        "wide_stroke_damage_covers_ink",
+        1.0,
+        BACKGROUND,
+        |r| draw_stroke(r, RED),
+        |r| draw_stroke(r, BLUE),
+    );
+}
+
 fn draw_quad(renderer: &mut Renderer, x: f32, y: f32, width: f32, height: f32, color: Color) {
     renderer.fill_quad(
         Quad {
@@ -249,5 +261,25 @@ fn draw_thin_bar(renderer: &mut Renderer, color: Color) {
     let bounds = Rectangle::with_size(Size::new(100.0, 100.0));
     let mut frame = Frame::with_bounds(renderer, bounds);
     frame.fill_rectangle(Point::new(10.0, 50.0), Size::new(50.0, 0.5), color);
+    renderer.draw_geometry(frame.into_geometry());
+}
+
+#[cfg(feature = "geometry")]
+fn draw_stroke(renderer: &mut Renderer, color: Color) {
+    use iced_graphics::core::Point;
+    use iced_graphics::geometry::Frame;
+    use iced_graphics::geometry::LineCap;
+    use iced_graphics::geometry::Path;
+    use iced_graphics::geometry::Renderer as _;
+    use iced_graphics::geometry::Stroke;
+
+    let bounds = Rectangle::with_size(Size::new(100.0, 100.0));
+    let mut frame = Frame::with_bounds(renderer, bounds);
+    let path = Path::line(Point::new(20.0, 50.0), Point::new(80.0, 50.0));
+    let stroke = Stroke::default()
+        .with_width(12.0)
+        .with_line_cap(LineCap::Square)
+        .with_color(color);
+    frame.stroke(&path, stroke);
     renderer.draw_geometry(frame.into_geometry());
 }
