@@ -96,21 +96,6 @@ fn wide_stroke_damage_covers_ink() {
     );
 }
 
-fn draw_quad(renderer: &mut Renderer, x: f32, y: f32, width: f32, height: f32, color: Color) {
-    renderer.fill_quad(
-        Quad {
-            bounds: Rectangle {
-                x,
-                y,
-                width,
-                height,
-            },
-            ..Default::default()
-        },
-        Background::Color(color),
-    );
-}
-
 fn incremental(
     name: &str,
     scale: f32,
@@ -250,6 +235,21 @@ fn write_shot(name: &str, scale: f32, composed: &[u8], side: u32) -> PathBuf {
     .expect("save the shot");
 
     path
+}
+
+fn draw_quad(renderer: &mut Renderer, x: f32, y: f32, width: f32, height: f32, color: Color) {
+    renderer.fill_quad(
+        Quad {
+            bounds: Rectangle {
+                x,
+                y,
+                width,
+                height,
+            },
+            ..Default::default()
+        },
+        Background::Color(color),
+    );
 }
 
 #[cfg(feature = "geometry")]
