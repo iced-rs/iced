@@ -57,7 +57,6 @@ pub fn group(mut damage: Vec<Rectangle>, bounds: Rectangle) -> impl Iterator<Ite
     let mut scaled = damage
         .into_iter()
         .filter_map(move |region| region.intersection(&bounds))
-        .filter(|region| region.width >= 1.0 && region.height >= 1.0)
         .peekable();
 
     let mut group = scaled.next();
