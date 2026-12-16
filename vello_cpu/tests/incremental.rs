@@ -15,6 +15,75 @@ const GAP: u32 = 8;
 const THRESHOLD: u8 = 64;
 const AMPLIFY: u32 = 8;
 
+#[test]
+fn moving_quad() {
+    for scale in [1.0, 2.0] {
+        incremental(
+            "moving_quad",
+            scale,
+            BACKGROUND,
+            |r| draw_quad(r, 10.0, 10.0, 30.0, 30.0, RED),
+            |r| draw_quad(r, 30.0, 30.0, 30.0, 30.0, RED),
+        );
+    }
+}
+
+#[test]
+fn appearing_quad() {
+    incremental(
+        "appearing_quad",
+        1.0,
+        BACKGROUND,
+        |_| {},
+        |r| draw_quad(r, 20.0, 20.0, 40.0, 40.0, RED),
+    );
+}
+
+#[test]
+fn resizing_quad() {
+    incremental(
+        "resizing_quad",
+        1.0,
+        BACKGROUND,
+        |r| draw_quad(r, 20.0, 20.0, 30.0, 30.0, RED),
+        |r| draw_quad(r, 20.0, 20.0, 50.0, 50.0, RED),
+    );
+}
+
+#[test]
+fn recolored_quad() {
+    incremental(
+        "recolored_quad",
+        1.0,
+        BACKGROUND,
+        |r| draw_quad(r, 20.0, 20.0, 30.0, 30.0, RED),
+        |r| draw_quad(r, 20.0, 20.0, 30.0, 30.0, BLUE),
+    );
+}
+
+#[test]
+fn translucent_background() {
+    incremental(
+        "translucent_background",
+        1.0,
+        TRANSLUCENT,
+        |r| draw_quad(r, 10.0, 10.0, 30.0, 30.0, RED),
+        |r| draw_quad(r, 30.0, 30.0, 30.0, 30.0, RED),
+    );
+}
+
+#[test]
+#[cfg(feature = "geometry")]
+fn thin_geometry_damage_is_not_dropped() {
+    incremental(
+        "thin_geometry_damage_is_not_dropped",
+        2.0,
+        BACKGROUND,
+        |r| draw_thin_bar(r, RED),
+        |r| draw_thin_bar(r, BLUE),
+    );
+}
+
 fn draw_quad(renderer: &mut Renderer, x: f32, y: f32, width: f32, height: f32, color: Color) {
     renderer.fill_quad(
         Quad {
@@ -171,63 +240,6 @@ fn write_shot(name: &str, scale: f32, composed: &[u8], side: u32) -> PathBuf {
     path
 }
 
-#[test]
-fn moving_quad() {
-    for scale in [1.0, 2.0] {
-        incremental(
-            "moving_quad",
-            scale,
-            BACKGROUND,
-            |r| draw_quad(r, 10.0, 10.0, 30.0, 30.0, RED),
-            |r| draw_quad(r, 30.0, 30.0, 30.0, 30.0, RED),
-        );
-    }
-}
-
-#[test]
-fn appearing_quad() {
-    incremental(
-        "appearing_quad",
-        1.0,
-        BACKGROUND,
-        |_| {},
-        |r| draw_quad(r, 20.0, 20.0, 40.0, 40.0, RED),
-    );
-}
-
-#[test]
-fn resizing_quad() {
-    incremental(
-        "resizing_quad",
-        1.0,
-        BACKGROUND,
-        |r| draw_quad(r, 20.0, 20.0, 30.0, 30.0, RED),
-        |r| draw_quad(r, 20.0, 20.0, 50.0, 50.0, RED),
-    );
-}
-
-#[test]
-fn recolored_quad() {
-    incremental(
-        "recolored_quad",
-        1.0,
-        BACKGROUND,
-        |r| draw_quad(r, 20.0, 20.0, 30.0, 30.0, RED),
-        |r| draw_quad(r, 20.0, 20.0, 30.0, 30.0, BLUE),
-    );
-}
-
-#[test]
-fn translucent_background() {
-    incremental(
-        "translucent_background",
-        1.0,
-        TRANSLUCENT,
-        |r| draw_quad(r, 10.0, 10.0, 30.0, 30.0, RED),
-        |r| draw_quad(r, 30.0, 30.0, 30.0, 30.0, RED),
-    );
-}
-
 #[cfg(feature = "geometry")]
 fn draw_thin_bar(renderer: &mut Renderer, color: Color) {
     use iced_graphics::core::Point;
@@ -238,16 +250,4 @@ fn draw_thin_bar(renderer: &mut Renderer, color: Color) {
     let mut frame = Frame::with_bounds(renderer, bounds);
     frame.fill_rectangle(Point::new(10.0, 50.0), Size::new(50.0, 0.5), color);
     renderer.draw_geometry(frame.into_geometry());
-}
-
-#[test]
-#[cfg(feature = "geometry")]
-fn thin_geometry_damage_is_not_dropped() {
-    incremental(
-        "thin_geometry_damage_is_not_dropped",
-        2.0,
-        BACKGROUND,
-        |r| draw_thin_bar(r, RED),
-        |r| draw_thin_bar(r, BLUE),
-    );
 }
