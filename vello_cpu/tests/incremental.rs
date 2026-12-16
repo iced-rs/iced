@@ -5,11 +5,15 @@ use iced_graphics::core::Renderer as _;
 use iced_graphics::core::renderer::{Quad, Scale, Settings};
 use iced_graphics::core::{Background, Color, Rectangle, Size};
 use iced_vello_cpu::{Renderer, Swapchain};
+use std::path::{Path, PathBuf};
 
 const BACKGROUND: Color = Color::from_rgb(0.1, 0.1, 0.1);
 const TRANSLUCENT: Color = Color::from_rgba(0.1, 0.1, 0.1, 0.5);
 const RED: Color = Color::from_rgb(1.0, 0.0, 0.0);
 const BLUE: Color = Color::from_rgb(0.0, 0.0, 1.0);
+const GAP: u32 = 8;
+const THRESHOLD: u8 = 64;
+const AMPLIFY: u32 = 8;
 
 fn draw_quad(renderer: &mut Renderer, x: f32, y: f32, width: f32, height: f32, color: Color) {
     renderer.fill_quad(
@@ -27,6 +31,7 @@ fn draw_quad(renderer: &mut Renderer, x: f32, y: f32, width: f32, height: f32, c
 }
 
 fn incremental(
+    name: &str,
     scale: f32,
     background: Color,
     previous: impl Fn(&mut Renderer),
@@ -84,17 +89,93 @@ fn incremental(
             .zip(&full)
             .position(|(a, b)| a != b)
             .expect("buffers differ");
+        let composed = compose(&incremental, &full, physical);
+        let path = write_shot(name, scale, &composed, physical);
         panic!(
-            "incremental render diverged from a full render: {differing} differing bytes, first differing pixel at index {}",
-            first / 4
+            "incremental render diverged from a full render: {differing} differing bytes, first differing pixel at index {}, side by side in {}",
+            first / 4,
+            path.display()
         );
     }
+}
+
+fn put(out: &mut [u8], width: u32, y: u32, column: u32, rgb: [u8; 3]) {
+    let offset = ((y * width + column) as usize) * 3;
+    out[offset..offset + 3].copy_from_slice(&rgb);
+}
+
+fn rgb(pixel: &[u8], index: usize) -> [u8; 3] {
+    [pixel[index + 2], pixel[index + 1], pixel[index]]
+}
+
+fn compose(reference: &[u8], candidate: &[u8], side: u32) -> Vec<u8> {
+    let width = side * 3 + GAP * 2;
+    let mut out = vec![24u8; (width * side) as usize * 3];
+
+    for y in 0..side {
+        for x in 0..side {
+            let index = ((y * side + x) as usize) * 4;
+            let reference_rgb = rgb(reference, index);
+            let candidate_rgb = rgb(candidate, index);
+
+            put(&mut out, width, y, x, reference_rgb);
+            put(&mut out, width, y, side + GAP + x, candidate_rgb);
+
+            let difference: [u8; 3] = (0..3)
+                .map(|channel| {
+                    ((u32::from(reference_rgb[channel].abs_diff(candidate_rgb[channel])) * AMPLIFY)
+                        .min(255)) as u8
+                })
+                .collect::<Vec<u8>>()
+                .try_into()
+                .unwrap();
+
+            let exceeds = (0..4).any(|channel| {
+                reference[index + channel].abs_diff(candidate[index + channel]) > THRESHOLD
+            });
+
+            put(
+                &mut out,
+                width,
+                y,
+                side * 2 + GAP * 2 + x,
+                if exceeds { [255, 0, 0] } else { difference },
+            );
+        }
+    }
+
+    out
+}
+
+fn shots_dir() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("target")
+        .join("incremental")
+}
+
+fn write_shot(name: &str, scale: f32, composed: &[u8], side: u32) -> PathBuf {
+    let dir = shots_dir();
+    std::fs::create_dir_all(&dir).expect("create the shots directory");
+
+    let path = dir.join(format!("{}_{}.png", name.replace(' ', "-"), scale));
+
+    image::save_buffer(
+        &path,
+        composed,
+        side * 3 + GAP * 2,
+        side,
+        image::ColorType::Rgb8,
+    )
+    .expect("save the shot");
+
+    path
 }
 
 #[test]
 fn moving_quad() {
     for scale in [1.0, 2.0] {
         incremental(
+            "moving_quad",
             scale,
             BACKGROUND,
             |r| draw_quad(r, 10.0, 10.0, 30.0, 30.0, RED),
@@ -106,6 +187,7 @@ fn moving_quad() {
 #[test]
 fn appearing_quad() {
     incremental(
+        "appearing_quad",
         1.0,
         BACKGROUND,
         |_| {},
@@ -116,6 +198,7 @@ fn appearing_quad() {
 #[test]
 fn resizing_quad() {
     incremental(
+        "resizing_quad",
         1.0,
         BACKGROUND,
         |r| draw_quad(r, 20.0, 20.0, 30.0, 30.0, RED),
@@ -126,6 +209,7 @@ fn resizing_quad() {
 #[test]
 fn recolored_quad() {
     incremental(
+        "recolored_quad",
         1.0,
         BACKGROUND,
         |r| draw_quad(r, 20.0, 20.0, 30.0, 30.0, RED),
@@ -136,9 +220,34 @@ fn recolored_quad() {
 #[test]
 fn translucent_background() {
     incremental(
+        "translucent_background",
         1.0,
         TRANSLUCENT,
         |r| draw_quad(r, 10.0, 10.0, 30.0, 30.0, RED),
         |r| draw_quad(r, 30.0, 30.0, 30.0, 30.0, RED),
+    );
+}
+
+#[cfg(feature = "geometry")]
+fn draw_thin_bar(renderer: &mut Renderer, color: Color) {
+    use iced_graphics::core::Point;
+    use iced_graphics::geometry::Frame;
+    use iced_graphics::geometry::Renderer as _;
+
+    let bounds = Rectangle::with_size(Size::new(100.0, 100.0));
+    let mut frame = Frame::with_bounds(renderer, bounds);
+    frame.fill_rectangle(Point::new(10.0, 50.0), Size::new(50.0, 0.5), color);
+    renderer.draw_geometry(frame.into_geometry());
+}
+
+#[test]
+#[cfg(feature = "geometry")]
+fn thin_geometry_damage_is_not_dropped() {
+    incremental(
+        "thin_geometry_damage_is_not_dropped",
+        2.0,
+        BACKGROUND,
+        |r| draw_thin_bar(r, RED),
+        |r| draw_thin_bar(r, BLUE),
     );
 }

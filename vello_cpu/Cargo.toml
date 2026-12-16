@@ -37,3 +37,6 @@ vello_cpu.workspace = true
 
 resvg.workspace = true
 resvg.optional = true
+
+[dev-dependencies]
+image = { workspace = true, features = ["png"] }

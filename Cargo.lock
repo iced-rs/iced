@@ -2417,6 +2417,7 @@ dependencies = [
  "bytemuck",
  "iced_debug",
  "iced_graphics",
+ "image",
  "log",
  "resvg",
  "rustc-hash 2.1.4",
