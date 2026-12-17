@@ -160,8 +160,16 @@ impl Compositor {
             wgpu::Limits::downlevel_defaults().using_resolution(adapter.limits()),
         ];
 
+        // On D3D12 this limit is the size of the device's one shader-visible
+        // descriptor heap: every live bind group takes its views from it, and
+        // once it is spent creating a bind group fails with an out-of-memory
+        // error. 2048 ran out in applications that draw many views with
+        // images; 65,536 keeps the up-front allocation to a few MiB, and never
+        // asks for more than the adapter supports.
+        let max_non_sampler_bindings = adapter.limits().max_non_sampler_bindings.min(65_536);
+
         let limits = limits.into_iter().map(|limits| wgpu::Limits {
-            max_non_sampler_bindings: 2048,
+            max_non_sampler_bindings,
             ..limits
         });
 
