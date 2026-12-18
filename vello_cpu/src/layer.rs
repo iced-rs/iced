@@ -12,6 +12,27 @@ use std::sync::Arc;
 
 pub type Stack = layer::Stack<Layer>;
 
+/// Returns how far the shadow of the [`Quad`] may paint beyond its bounds.
+///
+/// The shadow is drawn as a blurred, rounded rectangle, and its blur is cut
+/// off at 2.5 times the blur radius.
+///
+/// Source: `vello_cpu::RenderContext::fill_blurred_rounded_rect`, which
+/// inflates the rect by `2.5 * std_dev` before filling.
+pub fn shadow_extent(quad: &Quad) -> f32 {
+    if quad.shadow.color.a > 0.0 {
+        quad.shadow.offset.x.abs().max(quad.shadow.offset.y.abs()) + 2.5 * quad.shadow.blur_radius
+    } else {
+        0.0
+    }
+}
+
+/// Returns the bounds the [`Quad`] may paint, including its anti-aliasing
+/// fringe and its shadow.
+pub fn quad_visual_bounds(quad: &Quad) -> Rectangle {
+    quad.bounds.expand(1.0 + shadow_extent(quad))
+}
+
 #[derive(Debug, Clone)]
 pub struct Layer {
     pub bounds: Rectangle,
@@ -223,19 +244,7 @@ impl Layer {
                     return vec![];
                 };
 
-                vec![if quad.shadow.color.a > 0.0 {
-                    // The shadow is drawn as a blurred, rounded rectangle,
-                    // and its blur is cut off at 2.5 times the blur radius
-                    //
-                    // Source: `vello_cpu::RenderContext::fill_blurred_rounded_rect`,
-                    // which inflates the rect by `2.5 * std_dev` before filling.
-                    bounds.expand(
-                        quad.shadow.offset.x.abs().max(quad.shadow.offset.y.abs())
-                            + 2.5 * quad.shadow.blur_radius,
-                    )
-                } else {
-                    bounds
-                }]
+                vec![bounds.expand(shadow_extent(quad))]
             },
             |(quad_a, background_a), (quad_b, background_b)| {
                 quad_a == quad_b && background_a == background_b
@@ -458,6 +467,44 @@ mod tests {
             bounds,
             ..Default::default()
         }
+    }
+
+    #[test]
+    fn quad_visual_bounds_include_shadow() {
+        let bounds = Rectangle {
+            x: 10.0,
+            y: 10.0,
+            width: 20.0,
+            height: 20.0,
+        };
+
+        // Without a shadow, only the anti-aliasing fringe is added.
+        assert_eq!(quad_visual_bounds(&quad(bounds)), bounds.expand(1.0));
+
+        // A transparent shadow paints nothing.
+        let transparent = Quad {
+            shadow: Shadow {
+                color: Color::TRANSPARENT,
+                offset: Vector::new(5.0, 5.0),
+                blur_radius: 4.0,
+            },
+            ..quad(bounds)
+        };
+        assert_eq!(quad_visual_bounds(&transparent), bounds.expand(1.0));
+
+        // A visible shadow extends by its largest offset plus 2.5x its blur.
+        let shadowed = Quad {
+            shadow: Shadow {
+                color: Color::BLACK,
+                offset: Vector::new(-3.0, 5.0),
+                blur_radius: 4.0,
+            },
+            ..quad(bounds)
+        };
+        assert_eq!(
+            quad_visual_bounds(&shadowed),
+            bounds.expand(1.0 + 5.0 + 10.0)
+        );
     }
 
     #[test]
