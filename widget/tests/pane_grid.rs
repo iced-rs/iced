@@ -155,3 +155,48 @@ fn dragging_a_title_bar_publishes_picked_and_dropped_events() {
         _ => panic!("expected the first pane dropped over the second, got {messages:?}"),
     }
 }
+
+/// A single pane whose title bar pads its content and offers compact controls.
+fn padded_title_bar(panes: &pane_grid::State<u8>) -> impl Widget<Message> {
+    pane_grid::PaneGrid::new(panes, |_, _, _is_maximized| {
+        pane_grid::Content::new(text("Body")).title_bar(
+            pane_grid::TitleBar::new(text("Title"))
+                .padding(10)
+                .controls(pane_grid::Controls::dynamic(
+                    text("Full controls"),
+                    text("..."),
+                )),
+        )
+    })
+    .on_click(Message::PaneClicked)
+}
+
+#[test]
+fn title_bar_switches_to_compact_controls_when_padded_content_does_not_fit() {
+    let (panes, _) = pane_grid::State::new(1);
+    let measure = Size::new(800.0, 600.0);
+
+    let mut simulator =
+        Simulator::with_size(core::Settings::default(), measure, padded_title_bar(&panes));
+    let title = simulator.find("Title").expect("find title").bounds().width;
+    let controls = simulator
+        .find("Full controls")
+        .expect("find full controls")
+        .bounds()
+        .width;
+
+    // The title and the full controls fit in the pane, but not once its
+    // horizontal padding is taken into account
+    let size = Size::new(title + controls + 10.0, 600.0);
+    let mut simulator =
+        Simulator::with_size(core::Settings::default(), size, padded_title_bar(&panes));
+
+    assert!(
+        simulator.find("Full controls").is_err(),
+        "the full controls should have been replaced by the compact ones"
+    );
+    assert!(
+        simulator.find("...").is_ok(),
+        "the compact controls should be shown"
+    );
+}
