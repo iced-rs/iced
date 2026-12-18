@@ -1,0 +1,12 @@
+[package]
+name = "damage_culling"
+version = "0.1.0"
+authors = ["Anderson Danilo"]
+edition = "2024"
+publish = false
+
+[dependencies]
+iced.workspace = true
+
+[lints]
+workspace = true

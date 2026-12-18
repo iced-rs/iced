@@ -69,8 +69,14 @@ impl Renderer {
         renderer: &mut vello_cpu::RenderContext,
         viewport: &Viewport,
         background_color: Color,
+        damage: &[Rectangle],
     ) {
         use vello_cpu::kurbo::Shape;
+
+        // Everything drawn here ends up clipped to the damage, so anything
+        // whose clip (or painted area) misses it can be skipped entirely
+        // instead of being flattened, rasterized and discarded by the clip.
+        let is_damaged = |bounds: Rectangle| damage.iter().any(|region| region.intersects(&bounds));
 
         let scale = vello_cpu::kurbo::Affine::scale(f64::from(viewport.scale_factor()));
 
@@ -81,10 +87,18 @@ impl Renderer {
         self.layers.merge();
 
         for layer in self.layers.iter() {
+            if !is_damaged(layer.bounds) {
+                continue;
+            }
+
             renderer.set_transform(scale);
             renderer.push_clip_path(&into_rect(layer.bounds).to_path(ACCURACY));
 
             for (quad, background) in &layer.quads {
+                if !is_damaged(layer::quad_visual_bounds(quad)) {
+                    continue;
+                }
+
                 let shadow = quad.shadow;
 
                 if shadow.color.a > 0.0 {
@@ -145,6 +159,10 @@ impl Renderer {
                     continue;
                 };
 
+                if !is_damaged(clip_bounds) {
+                    continue;
+                }
+
                 renderer.push_clip_path(
                     &into_rect(clip_bounds * viewport.scale_factor()).to_path(ACCURACY),
                 );
@@ -188,6 +206,10 @@ impl Renderer {
                         bounds,
                         clip_bounds,
                     } => {
+                        if !is_damaged(*clip_bounds) {
+                            continue;
+                        }
+
                         renderer.push_clip_path(&into_rounded_rect(
                             *clip_bounds * viewport.scale_factor(),
                             image.border_radius * viewport.scale_factor(),
@@ -204,6 +226,10 @@ impl Renderer {
                         bounds,
                         clip_bounds,
                     } => {
+                        if !is_damaged(*clip_bounds) {
+                            continue;
+                        }
+
                         renderer.push_clip_path(
                             &into_rect(*clip_bounds * viewport.scale_factor()).to_path(ACCURACY),
                         );
@@ -230,6 +256,10 @@ impl Renderer {
                             clip_bounds,
                             transformation,
                         } => {
+                            if !is_damaged(*clip_bounds * *transformation) {
+                                continue;
+                            }
+
                             let transformation =
                                 Transformation::scale(viewport.scale_factor()) * *transformation;
 
@@ -254,6 +284,10 @@ impl Renderer {
                             clip_bounds,
                             transformation,
                         } => {
+                            if !is_damaged(*clip_bounds * *transformation) {
+                                continue;
+                            }
+
                             let transformation =
                                 Transformation::scale(viewport.scale_factor()) * *transformation;
 
@@ -285,6 +319,10 @@ impl Renderer {
                             ellipsis,
                             clip_bounds,
                         } => {
+                            if !is_damaged(*clip_bounds * item.transformation()) {
+                                continue;
+                            }
+
                             let transformation = Transformation::scale(viewport.scale_factor())
                                 * item.transformation();
 
@@ -319,11 +357,8 @@ impl Renderer {
                             transformation,
                         } => {
                             let Some(buffer) = raw.buffer.upgrade() else {
-                                return;
+                                continue;
                             };
-
-                            let transformation =
-                                Transformation::scale(viewport.scale_factor()) * *transformation;
 
                             let (width, height) = buffer.size();
 
@@ -334,6 +369,13 @@ impl Renderer {
                                     height.unwrap_or(layer.bounds.height),
                                 ),
                             );
+
+                            if !is_damaged(clip_bounds * *transformation) {
+                                continue;
+                            }
+
+                            let transformation =
+                                Transformation::scale(viewport.scale_factor()) * *transformation;
 
                             renderer.push_clip_path(
                                 &into_rect(clip_bounds * transformation).to_path(ACCURACY),
@@ -901,7 +943,12 @@ fn draw_to_buffer(
     let scale = vello_cpu::kurbo::Affine::scale(f64::from(viewport.scale_factor()));
     vello.set_transform(scale);
 
-    renderer.draw(vello, viewport, background_color);
+    renderer.draw(
+        vello,
+        viewport,
+        background_color,
+        &logical_damage(damage, viewport),
+    );
 
     vello.pop_clip();
     vello.flush();
@@ -943,13 +990,37 @@ fn physical_damage(
     .filter_map(to_rect)
 }
 
+/// Maps physical damage regions back to logical coordinates, expanded by
+/// one logical pixel to cover rounding and anti-aliasing fringes.
+fn logical_damage(damage: &[softbuffer::Rect], viewport: &Viewport) -> Vec<Rectangle> {
+    let scale = viewport.scale_factor();
+
+    damage
+        .iter()
+        .map(|region| {
+            Rectangle {
+                x: region.x as f32 / scale,
+                y: region.y as f32 / scale,
+                width: region.width.get() as f32 / scale,
+                height: region.height.get() as f32 / scale,
+            }
+            .expand(1.0)
+        })
+        .collect()
+}
+
 fn screenshot(renderer: &mut Renderer, viewport: &Viewport, background_color: Color) -> Vec<u8> {
     let mut vello = vello_cpu::RenderContext::new(
         viewport.physical_width() as u16,
         viewport.physical_height() as u16,
     );
 
-    renderer.draw(&mut vello, viewport, background_color);
+    renderer.draw(
+        &mut vello,
+        viewport,
+        background_color,
+        &[Rectangle::with_size(viewport.logical_size())],
+    );
     vello.flush();
 
     let mut screenshot =
@@ -1267,6 +1338,171 @@ mod damage_clip {
             height: 10.0,
         }];
         assert_eq!(physical_damage(damage, &viewport).count(), 0);
+    }
+
+    /// A scene where most items miss the damage used by
+    /// `culling_matches_full_render`, so they get culled.
+    fn culling_scene() -> Renderer {
+        let mut renderer = Renderer::new(renderer::Settings::default());
+
+        renderer.start_layer(Rectangle {
+            x: 0.0,
+            y: 0.0,
+            width: 100.0,
+            height: 100.0,
+        });
+
+        // Big rounded quad crossing the damage.
+        renderer.fill_quad(
+            Quad {
+                bounds: Rectangle {
+                    x: 0.0,
+                    y: 0.0,
+                    width: 100.0,
+                    height: 100.0,
+                },
+                border: border::rounded(12.0),
+                ..Default::default()
+            },
+            Background::Color(Color::from_rgb(0.2, 0.3, 0.4)),
+        );
+
+        // Quad outside the damage whose shadow bleeds into it.
+        renderer.fill_quad(
+            Quad {
+                bounds: Rectangle {
+                    x: 50.0,
+                    y: 10.0,
+                    width: 20.0,
+                    height: 20.0,
+                },
+                shadow: core::Shadow {
+                    color: Color::from_rgba(0.0, 0.0, 0.0, 0.8),
+                    offset: Vector::new(-4.0, 0.0),
+                    blur_radius: 6.0,
+                },
+                ..Default::default()
+            },
+            Background::Color(Color::from_rgb(1.0, 1.0, 1.0)),
+        );
+
+        // Quad far away from the damage.
+        renderer.fill_quad(
+            Quad {
+                bounds: Rectangle {
+                    x: 70.0,
+                    y: 70.0,
+                    width: 20.0,
+                    height: 20.0,
+                },
+                ..Default::default()
+            },
+            Background::Color(Color::from_rgb(0.0, 1.0, 0.0)),
+        );
+
+        renderer.end_layer();
+
+        // Layer far away from the damage.
+        renderer.start_layer(Rectangle {
+            x: 60.0,
+            y: 60.0,
+            width: 40.0,
+            height: 40.0,
+        });
+
+        renderer.fill_quad(
+            Quad {
+                bounds: Rectangle {
+                    x: 60.0,
+                    y: 60.0,
+                    width: 10.0,
+                    height: 10.0,
+                },
+                ..Default::default()
+            },
+            Background::Color(Color::from_rgb(1.0, 0.0, 1.0)),
+        );
+
+        renderer.end_layer();
+        renderer
+    }
+
+    #[test]
+    fn culling_matches_full_render() {
+        for scale in [1.0, 1.5, 2.0] {
+            let physical = (100.0 * scale) as u32;
+            let viewport = Viewport::with_physical_size(
+                Size::new(physical, physical),
+                renderer::Scale {
+                    window: 1.0,
+                    application: scale,
+                },
+            );
+            let background = Color::from_rgb(0.1, 0.1, 0.1);
+
+            let mut vello = vello_cpu::RenderContext::new(physical as u16, physical as u16);
+
+            let mut full = vec![0; (physical * physical) as usize * 4];
+            draw_to_buffer(
+                &mut culling_scene(),
+                &mut vello,
+                &mut vello_cpu::Resources::new(),
+                &viewport,
+                background,
+                &mut full,
+                &full_damage(&viewport),
+            );
+
+            let mut back = vec![0; (physical * physical) as usize * 4];
+            for chunk in back.as_chunks_mut::<4>().0 {
+                *chunk = [0, 0, 255, 255];
+            }
+
+            // Two disjoint regions: one near the shadow, one on the corner of
+            // the rounded quad.
+            let damage = vec![
+                Rectangle {
+                    x: 30.0,
+                    y: 10.0,
+                    width: 10.0,
+                    height: 20.0,
+                },
+                Rectangle {
+                    x: 0.0,
+                    y: 80.0,
+                    width: 15.0,
+                    height: 15.0,
+                },
+            ];
+            let regions: Vec<_> = physical_damage(damage, &viewport).collect();
+
+            draw_to_buffer(
+                &mut culling_scene(),
+                &mut vello,
+                &mut vello_cpu::Resources::new(),
+                &viewport,
+                background,
+                &mut back,
+                &regions,
+            );
+
+            // Every damaged pixel matches the full render.
+            for region in &regions {
+                for y in region.y..region.y + region.height.get() {
+                    for x in region.x..region.x + region.width.get() {
+                        assert_eq!(
+                            pixel(&back, physical, x, y),
+                            pixel(&full, physical, x, y),
+                            "pixel ({x}, {y}) at scale {scale}"
+                        );
+                    }
+                }
+            }
+
+            // Undamaged pixels keep the previous content.
+            let green = (80.0 * scale) as u32;
+            assert_eq!(pixel(&back, physical, green, green), [0, 0, 255, 255]);
+        }
     }
 }
 
