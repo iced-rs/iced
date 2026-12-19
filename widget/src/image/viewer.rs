@@ -161,7 +161,7 @@ where
             Event::Keyboard(keyboard::Event::KeyReleased {
                 key: keyboard::Key::Named(keyboard::key::Named::Escape),
                 ..
-            }) => {
+            }) if cursor.position_over(bounds).is_some() => {
                 let state = tree.state.downcast_mut::<State>();
                 *state = State::new();
                 shell.request_redraw();
