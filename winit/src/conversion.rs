@@ -191,6 +191,7 @@ pub fn window_event(
                 }))
             }
             winit::event::MouseScrollDelta::PixelDelta(position) => {
+                let position = position.to_logical::<f64>(f64::from(scale_factor));
                 Some(Event::Mouse(mouse::Event::WheelScrolled {
                     delta: mouse::ScrollDelta::Pixels {
                         x: position.x as f32,
@@ -491,6 +492,37 @@ pub fn mouse_button(mouse_button: winit::event::MouseButton) -> mouse::Button {
         winit::event::MouseButton::Back => mouse::Button::Back,
         winit::event::MouseButton::Forward => mouse::Button::Forward,
         winit::event::MouseButton::Other(other) => mouse::Button::Other(other),
+    }
+}
+
+#[test]
+fn wheel_pixels_follow_viewport_scale_but_lines_do_not() {
+    use winit::event::{DeviceId, MouseScrollDelta, TouchPhase, WindowEvent};
+
+    let convert = |delta, scale| {
+        let event = WindowEvent::MouseWheel {
+            device_id: DeviceId::dummy(),
+            delta,
+            phase: TouchPhase::Moved,
+        };
+        let Some(Event::Mouse(mouse::Event::WheelScrolled { delta })) =
+            window_event(event, scale, winit::keyboard::ModifiersState::empty())
+        else {
+            panic!("expected a wheel event");
+        };
+        delta
+    };
+
+    for scale in [1.0, 1.5, 2.0] {
+        let physical = winit::dpi::LogicalPosition::new(2.5, -7.0).to_physical(f64::from(scale));
+        assert_eq!(
+            convert(MouseScrollDelta::PixelDelta(physical), scale),
+            mouse::ScrollDelta::Pixels { x: 2.5, y: -7.0 }
+        );
+        assert_eq!(
+            convert(MouseScrollDelta::LineDelta(1.0, -0.125), scale),
+            mouse::ScrollDelta::Lines { x: 1.0, y: -0.125 }
+        );
     }
 }
 

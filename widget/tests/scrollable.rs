@@ -175,6 +175,48 @@ fn pixel_scrolling_is_immediate_even_when_smooth_scroll_enabled() {
 }
 
 #[test]
+fn small_line_input_stays_direct_from_rest() {
+    let mut simulator = simulate(element(3000, 200));
+    simulator.point_at(Point::new(500.0, 100.0));
+    let _ = simulator.scroll(ScrollDelta::Lines { x: 0.0, y: -0.125 });
+    let offsets: Vec<_> = simulator
+        .into_messages()
+        .map(|scroll| (scroll.viewport.absolute_offset().y, scroll.target.is_some()))
+        .collect();
+    assert_eq!(offsets, [(15.0, false)]);
+}
+
+#[test]
+fn fractional_wheel_events_accumulate_on_the_pending_target() {
+    let mut simulator = simulate(element(3000, 200));
+    simulator.point_at(Point::new(500.0, 100.0));
+
+    // One whole notch followed by a notch split into eight events before
+    // the next frame. No fraction should cancel the pending animation.
+    let _ = simulator.scroll(ScrollDelta::Lines { x: 0.0, y: -1.0 });
+    for _ in 0..8 {
+        let _ = simulator.scroll(ScrollDelta::Lines { x: 0.0, y: -0.125 });
+    }
+
+    let now = Instant::now();
+    for frame in 1..=60 {
+        let _ = simulator.simulate([Event::Window(window::Event::RedrawRequested(
+            now + FRAME * frame,
+        ))]);
+    }
+
+    let offsets: Vec<_> = simulator
+        .into_messages()
+        .map(|scroll| scroll.viewport.absolute_offset().y)
+        .collect();
+
+    assert_eq!(offsets.first(), Some(&0.0));
+    assert!(offsets.len() > 2);
+    assert!(offsets.windows(2).all(|pair| pair[0] <= pair[1]));
+    assert_eq!(offsets.last(), Some(&px(2.0)));
+}
+
+#[test]
 fn smooth_scroll_settles_on_target() {
     let mut simulator = simulate(element(3000, 200));
     simulator.point_at(Point::new(500.0, 100.0));
