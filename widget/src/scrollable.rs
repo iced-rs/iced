@@ -2964,9 +2964,13 @@ impl State {
                             Vector::new(y, x)
                         };
 
+                        // Keep small touchpad lines direct unless a wheel
+                        // animation would lose its pending distance.
+                        let continuing_wheel =
+                            self.target.is_some() && self.source == Some(Source::Wheel);
                         (
                             -movement * WHEEL_PX_PER_LINE,
-                            x.abs() >= 0.5 || y.abs() >= 0.5,
+                            x.abs() >= 0.5 || y.abs() >= 0.5 || continuing_wheel,
                         )
                     }
                     // Pixel deltas (e.g. from high-precision touchpads) are
