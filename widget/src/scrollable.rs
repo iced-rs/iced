@@ -373,12 +373,38 @@ impl Default for Direction {
     }
 }
 
+/// How the length of a [`Scrollbar`]'s scroller is determined, along the scrolling direction.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum ScrollerSizing {
+    /// The scroller length is proportional to the fraction of the content visible in the
+    /// [`Scrollable`], clamped to a minimum of `minimum_size` logical pixels so that it stays
+    /// grabbable.
+    ///
+    /// This is the default, with a minimum of `2.0` pixels.
+    Dynamic {
+        /// The minimum length of the scrollbar.
+        minimum_size: Pixels,
+    },
+
+    /// The scroller length is always this size, whatever the content.
+    Static(Pixels),
+}
+
+impl Default for ScrollerSizing {
+    fn default() -> Self {
+        Self::Dynamic {
+            minimum_size: Pixels(2.0),
+        }
+    }
+}
+
 /// A scrollbar within a [`Scrollable`].
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Scrollbar {
     width: f32,
     margin: f32,
     scroller_width: f32,
+    scroller_sizing: ScrollerSizing,
     alignment: Anchor,
     spacing: Option<f32>,
     padding: f32,
@@ -390,6 +416,7 @@ impl Default for Scrollbar {
             width: 10.0,
             margin: 0.0,
             scroller_width: 10.0,
+            scroller_sizing: ScrollerSizing::default(),
             alignment: Anchor::Start,
             spacing: None,
             padding: 0.0,
@@ -424,6 +451,16 @@ impl Scrollbar {
     /// Sets the scroller width of the [`Scrollbar`] .
     pub fn scroller_width(mut self, scroller_width: impl Into<Pixels>) -> Self {
         self.scroller_width = scroller_width.into().0.max(0.0);
+        self
+    }
+
+    /// Sets how the length of the scroller of the [`Scrollbar`] is determined, along the scrolling
+    /// direction.
+    ///
+    /// Use [`ScrollerSizing::Dynamic`] for a scroller proportional to the visible content, or
+    /// [`ScrollerSizing::Static`] for a scroller of a constant length.
+    pub fn scroller_sizing(mut self, scroller_sizing: ScrollerSizing) -> Self {
+        self.scroller_sizing = scroller_sizing;
         self
     }
 
@@ -3171,6 +3208,7 @@ impl Scrollbars {
                 width,
                 margin,
                 scroller_width,
+                scroller_sizing,
                 spacing,
                 padding,
                 ..
@@ -3208,10 +3246,17 @@ impl Scrollbars {
             let scroller = if ratio >= 1.0 {
                 None
             } else {
-                // min height for easier grabbing with super tall content
-                let scroller_height = (scrollbar_bounds.height * ratio).max(2.0);
+                let scroller_height = match scroller_sizing {
+                    ScrollerSizing::Dynamic { minimum_size } => {
+                        (scrollbar_bounds.height * ratio).max(minimum_size.0)
+                    }
+                    ScrollerSizing::Static(size) => size.0,
+                }
+                .clamp(0.0, scrollbar_bounds.height);
+
+                let travel = scrollbar_bounds.height - scroller_height;
                 let scroller_offset =
-                    translation.y * ratio * scrollbar_bounds.height / bounds.height;
+                    (translation.y * travel / (content.height - bounds.height)).clamp(0.0, travel);
 
                 let scroller_bounds = Rectangle {
                     x: bounds.x + bounds.width - total_scrollbar_width / 2.0 - scroller_width / 2.0,
@@ -3242,6 +3287,7 @@ impl Scrollbars {
                 width,
                 margin,
                 scroller_width,
+                scroller_sizing,
                 spacing,
                 padding,
                 ..
@@ -3279,9 +3325,17 @@ impl Scrollbars {
             let scroller = if ratio >= 1.0 {
                 None
             } else {
-                // min width for easier grabbing with extra wide content
-                let scroller_length = (scrollbar_bounds.width * ratio).max(2.0);
-                let scroller_offset = translation.x * ratio * scrollbar_bounds.width / bounds.width;
+                let scroller_length = match scroller_sizing {
+                    ScrollerSizing::Dynamic { minimum_size } => {
+                        (scrollbar_bounds.width * ratio).max(minimum_size.0)
+                    }
+                    ScrollerSizing::Static(size) => size.0,
+                }
+                .clamp(0.0, scrollbar_bounds.width);
+
+                let travel = scrollbar_bounds.width - scroller_length;
+                let scroller_offset =
+                    (translation.x * travel / (content.width - bounds.width)).clamp(0.0, travel);
 
                 let scroller_bounds = Rectangle {
                     x: (scrollbar_bounds.x + scroller_offset).max(0.0),
