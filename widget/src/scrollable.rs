@@ -383,16 +383,18 @@ pub enum ScrollerSizing {
     /// This is the default, with a minimum of `2.0` pixels.
     Dynamic {
         /// The minimum length of the scrollbar.
-        minimum_size: f32,
+        minimum_size: Pixels,
     },
 
-    /// The scroller length is always `size` logical pixels, whatever the content.
-    Static(f32),
+    /// The scroller length is always this size, whatever the content.
+    Static(Pixels),
 }
 
 impl Default for ScrollerSizing {
     fn default() -> Self {
-        Self::Dynamic { minimum_size: 2.0 }
+        Self::Dynamic {
+            minimum_size: Pixels(2.0),
+        }
     }
 }
 
@@ -3246,9 +3248,9 @@ impl Scrollbars {
             } else {
                 let scroller_height = match scroller_sizing {
                     ScrollerSizing::Dynamic { minimum_size } => {
-                        (scrollbar_bounds.height * ratio).max(minimum_size)
+                        (scrollbar_bounds.height * ratio).max(minimum_size.0)
                     }
-                    ScrollerSizing::Static(size) => size,
+                    ScrollerSizing::Static(size) => size.0,
                 }
                 .clamp(0.0, scrollbar_bounds.height);
 
@@ -3325,9 +3327,9 @@ impl Scrollbars {
             } else {
                 let scroller_length = match scroller_sizing {
                     ScrollerSizing::Dynamic { minimum_size } => {
-                        (scrollbar_bounds.width * ratio).max(minimum_size)
+                        (scrollbar_bounds.width * ratio).max(minimum_size.0)
                     }
-                    ScrollerSizing::Static(size) => size,
+                    ScrollerSizing::Static(size) => size.0,
                 }
                 .clamp(0.0, scrollbar_bounds.width);
 
