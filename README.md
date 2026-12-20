@@ -36,9 +36,9 @@ Inspired by [Elm].
 * First-class support for async actions (use futures!)
 * Modular ecosystem split into reusable parts:
   * A [renderer-agnostic native runtime] enabling integration with existing systems
-  * Two built-in renderers leveraging [`wgpu`] and [`tiny-skia`]
+  * Two built-in renderers leveraging [`wgpu`] and [`vello_cpu`]
     * [`iced_wgpu`] supporting Vulkan, Metal and DX12
-    * [`iced_tiny_skia`] offering a software alternative as a fallback
+    * [`iced_vello_cpu`] offering a software alternative as a fallback
   * A [windowing shell]
 
 __Iced is currently experimental software.__ [Take a look at the roadmap] and
@@ -50,9 +50,9 @@ __Iced is currently experimental software.__ [Take a look at the roadmap] and
 [Debug tooling with performance metrics and time traveling]: https://github.com/user-attachments/assets/2e49695c-0261-4b43-ac2e-8d7da5454c4b
 [renderer-agnostic native runtime]: runtime/
 [`wgpu`]: https://github.com/gfx-rs/wgpu
-[`tiny-skia`]: https://github.com/RazrFalcon/tiny-skia
+[`vello_cpu`]: https://github.com/linebender/vello/tree/main/vello_cpu
 [`iced_wgpu`]: wgpu/
-[`iced_tiny_skia`]: tiny_skia/
+[`iced_vello_cpu`]: vello_cpu/
 [windowing shell]: winit/
 [Take a look at the roadmap]: ROADMAP.md
 [check out the issues]: https://github.com/iced-rs/iced/issues
