@@ -206,20 +206,14 @@ where
 
         let state = state.downcast_mut::<State<Key>>();
 
-        tree::diff_children_custom_with_search(
-            children,
-            &mut self.children,
-            Tree::diff,
-            |index| {
-                self.keys.get(index).or_else(|| self.keys.last()).copied()
-                    != Some(state.keys[index])
-            },
-            |child| Tree::new(child),
-        );
-
         if state.keys != self.keys {
+            reconcile(children, &state.keys, &self.keys, |i| {
+                Tree::new(&self.children[i])
+            });
             state.keys.clone_from(&self.keys);
         }
+
+        tree::diff_children(children, &mut self.children);
 
         if self.width.is_fit() || self.height.is_fit() {
             for child in &self.children {
@@ -348,6 +342,54 @@ where
     }
 }
 
+// Align one contiguous shift between the unchanged ends. Always reset
+// unmatched slots, even when their widgets have the same type.
+fn reconcile<Key: PartialEq>(
+    children: &mut Vec<Tree>,
+    old: &[Key],
+    new: &[Key],
+    create: impl Fn(usize) -> Tree,
+) {
+    // Tree::new stores the keys before the first diff builds the children.
+    if children.is_empty() {
+        return;
+    }
+
+    let prefix = old.iter().zip(new).take_while(|(a, b)| a == b).count();
+    let suffix = old[prefix..]
+        .iter()
+        .rev()
+        .zip(new[prefix..].iter().rev())
+        .take_while(|(a, b)| a == b)
+        .count();
+    let old = &old[prefix..old.len() - suffix];
+    let new = &new[prefix..new.len() - suffix];
+    let end = prefix + old.len();
+
+    if old.is_empty() || new.is_empty() {
+        let _ = children.splice(prefix..end, (prefix..prefix + new.len()).map(create));
+        return;
+    }
+
+    // Rotate the changed range to line up the first surviving key. Pad
+    // before rotating and trim afterwards when the window also resizes.
+    let len = old.len().max(new.len());
+    let _ = children.splice(end..end, (old.len()..len).map(|_| Tree::empty()));
+    let shift = old
+        .iter()
+        .position(|key| key == &new[0])
+        .or_else(|| new.iter().position(|key| key == &old[0]).map(|i| len - i))
+        .unwrap_or(0);
+    children[prefix..prefix + len].rotate_left(shift);
+    let _ = children.drain(prefix + new.len()..prefix + len);
+
+    for (i, key) in new.iter().enumerate() {
+        if old.get((i + shift) % len) != Some(key) {
+            children[prefix + i] = create(prefix + i);
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -356,5 +398,53 @@ mod tests {
     #[should_panic(expected = "keyed column must have one key per child")]
     fn from_vecs_rejects_mismatched_lengths() {
         let _ = Column::<u8, crate::Text<'_>>::from_vecs(vec![], vec![crate::text("hello")]);
+    }
+
+    #[test]
+    fn keys_can_change_before_the_first_diff() {
+        let mut tree = Tree::new::<(), (), ()>(&Column::with_children([(1, crate::Space::new())]));
+        let mut column = Column::with_children([(2, crate::Space::new())]);
+        tree.diff::<(), (), ()>(&mut column);
+        assert_eq!(tree.children.len(), 1);
+    }
+
+    #[test]
+    fn state_follows_a_moving_window() {
+        for (before, after) in [
+            ("abc", "bcd"),
+            ("abc", "cde"),
+            ("abc", "bcde"),
+            ("abc", "xyz"),
+            ("abc", "xby"),
+            ("abcd", "dabc"),
+            ("abc", "abxc"),
+            ("abc", "abcd"),
+        ] {
+            check(before, after);
+            check(after, before);
+        }
+    }
+
+    fn check(before: &str, after: &str) {
+        let mut tree = Tree::empty();
+        let view =
+            |keys: &str| Column::with_children(keys.bytes().map(|k| (k, crate::Space::new())));
+        tree.diff::<(), (), ()>(&mut view(before));
+
+        // Tag each child with its original key before rebuilding the column.
+        for (child, key) in tree.children.iter_mut().zip(before.bytes()) {
+            child.state = tree::State::new(key);
+        }
+
+        tree.diff::<(), (), ()>(&mut view(after));
+        assert_eq!(tree.children.len(), after.len());
+        for (child, key) in tree.children.iter().zip(after.bytes()) {
+            let actual = match &child.state {
+                tree::State::None => None,
+                state @ tree::State::Some(_) => Some(*state.downcast_ref::<u8>()),
+            };
+            let expected = before.as_bytes().contains(&key).then_some(key);
+            assert_eq!(actual, expected, "{before} -> {after}, key {key}");
+        }
     }
 }
