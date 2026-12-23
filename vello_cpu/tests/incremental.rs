@@ -5,7 +5,9 @@ use iced_graphics::core::Renderer as _;
 use iced_graphics::core::alignment;
 use iced_graphics::core::renderer::{Quad, Scale, Settings};
 use iced_graphics::core::text::Alignment;
-use iced_graphics::core::{Background, Color, Rectangle, Shadow, Size, Text, Vector};
+use iced_graphics::core::{
+    Background, Color, Rectangle, Shadow, Size, Text, Transformation, Vector,
+};
 use iced_vello_cpu::{Renderer, Swapchain};
 use std::path::{Path, PathBuf};
 
@@ -249,6 +251,17 @@ fn loose_line_height_glyph_ink_is_repainted() {
     );
 }
 
+#[test]
+fn moved_text_group_is_repainted() {
+    incremental(
+        "moved_text_group_is_repainted",
+        1.0,
+        BACKGROUND,
+        |r| draw_text_group(r, Transformation::IDENTITY),
+        |r| draw_text_group(r, Transformation::translate(30.0, 20.0)),
+    );
+}
+
 fn incremental_text(
     name: &str,
     content: &str,
@@ -461,6 +474,24 @@ fn draw_stroke(renderer: &mut Renderer, color: Color) {
         .with_color(color);
     frame.stroke(&path, stroke);
     renderer.draw_geometry(frame.into_geometry());
+}
+
+fn draw_text_group(renderer: &mut Renderer, transformation: Transformation) {
+    use iced_graphics::core::Point;
+    use iced_graphics::geometry;
+    use iced_graphics::geometry::Renderer as _;
+
+    let mut frame = geometry::Frame::with_bounds(renderer, LAYER);
+    frame.fill_text(geometry::Text {
+        content: "Hello".to_string(),
+        position: Point::new(20.0, 40.0),
+        color: Color::WHITE,
+        ..Default::default()
+    });
+
+    renderer.with_transformation(transformation, |renderer| {
+        renderer.draw_geometry(frame.into_geometry())
+    });
 }
 
 fn draw_layered_quad(renderer: &mut Renderer, bounds: Rectangle, shadow: Shadow, color: Color) {

@@ -268,14 +268,15 @@ impl Layer {
         let text = damage::diff(
             &previous.text,
             &current.text,
-            |item| {
-                item.as_slice()
-                    .iter()
-                    .filter_map(|text| text.visible_bounds(text_cache))
-                    .map(|bounds| bounds * item.transformation())
-                    .collect()
-            },
+            |item| item.damage(text_cache).collect(),
             |text_a, text_b| {
+                if text_a.transformation() != text_b.transformation() {
+                    return text_a
+                        .damage(text_cache)
+                        .chain(text_b.damage(text_cache))
+                        .collect();
+                }
+
                 damage::list(
                     text_a.as_slice(),
                     text_b.as_slice(),
@@ -457,6 +458,15 @@ impl<T> Item<T> {
             Item::Group(group, _, _) => group.as_slice(),
             Item::Cached(cache, _, _) => cache,
         }
+    }
+}
+
+impl Item<Text> {
+    fn damage(&self, cache: &RefCell<text::Cache>) -> impl Iterator<Item = Rectangle> {
+        self.as_slice()
+            .iter()
+            .filter_map(|text| text.visible_bounds(cache))
+            .map(|bounds| bounds * self.transformation())
     }
 }
 
