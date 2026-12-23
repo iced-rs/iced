@@ -14,6 +14,8 @@ const LOGICAL: f32 = 100.0;
 const SCALES: [f32; 6] = [1.0, 1.25, 1.33, 1.5, 1.67, 2.0];
 const THRESHOLD: u8 = 64;
 const AMPLIFY: u32 = 8;
+const ROTATED_IMAGE_BUDGET: u32 = 400;
+const ROTATION: f32 = 45.0;
 const GAP: u32 = 8;
 
 struct Budget {
@@ -190,7 +192,7 @@ fn quad_parity() {
         let budget_deviation = scene.budget.deviation * scales as u64;
 
         if pixels > budget_pixels || scene_deviation > budget_deviation {
-            let dir = write_shots(&scene, &shots);
+            let dir = write_shots(scene.name, &shots);
 
             failures.push(format!(
                 "{}: {pixels} differing pixels (budget {budget_pixels}), deviation {scene_deviation} (budget {budget_deviation}), side by sides in {}",
@@ -208,6 +210,59 @@ fn quad_parity() {
         failures.is_empty(),
         "parity budgets exceeded:\n{}",
         failures.join("\n")
+    );
+}
+
+#[test]
+fn rotated_image_parity() {
+    use iced_renderer::core::image::Renderer as _;
+
+    let settings = core::renderer::Settings::default();
+
+    let mut cpu = block_on(<iced_vello_cpu::Renderer as Headless>::new(
+        settings,
+        &Backend::from("vello-cpu"),
+    ))
+    .expect("vello-cpu renderer");
+
+    let Some(mut gpu) = block_on(<iced_wgpu::Renderer as Headless>::new(
+        settings,
+        &Backend::from("wgpu"),
+    )) else {
+        eprintln!("skipping: no wgpu adapter");
+        return;
+    };
+
+    let handle = core::image::Handle::from_rgba(32, 16, vec![[255, 0, 0, 255]; 32 * 16].concat());
+    assert!(cpu.load_image(&handle).is_ok(), "load on vello-cpu");
+    assert!(gpu.load_image(&handle).is_ok(), "load on wgpu");
+
+    let bounds = Rectangle::new(Point::new(20.0, 30.0), Size::new(80.0, 20.0));
+    let clip_bounds = Rectangle::with_size(Size::new(LOGICAL, LOGICAL));
+
+    let mut shots = Vec::new();
+    let mut pixels = 0;
+
+    for scale in SCALES {
+        let cpu_shot = draw_rotated_image(&mut cpu, &handle, bounds, clip_bounds, ROTATION, scale);
+        let gpu_shot = draw_rotated_image(&mut gpu, &handle, bounds, clip_bounds, ROTATION, scale);
+
+        let different = differing(&cpu_shot, &gpu_shot) as u32;
+        let side = physical(scale).width * physical(scale).height;
+
+        println!("rotated image at {scale}x: {different}/{side} pixels differ");
+
+        pixels += different;
+        shots.push((scale, cpu_shot, gpu_shot));
+    }
+
+    let dir = write_shots("rotated-image", &shots);
+    let budget = ROTATED_IMAGE_BUDGET * SCALES.len() as u32;
+
+    assert!(
+        pixels <= budget,
+        "the renderers differ on a rotated image: {pixels} differing pixels (budget {budget}), side by sides in {}",
+        dir.display()
     );
 }
 
@@ -311,7 +366,7 @@ fn shots_dir() -> PathBuf {
         .join("parity")
 }
 
-fn write_shots(scene: &Scene, shots: &[(f32, Vec<u8>, Vec<u8>)]) -> PathBuf {
+fn write_shots(name: &str, shots: &[(f32, Vec<u8>, Vec<u8>)]) -> PathBuf {
     let dir = shots_dir();
 
     std::fs::create_dir_all(&dir).expect("create the shots directory");
@@ -321,7 +376,7 @@ fn write_shots(scene: &Scene, shots: &[(f32, Vec<u8>, Vec<u8>)]) -> PathBuf {
     for (scale, cpu, gpu) in shots {
         let side = physical(*scale).width;
         let composed = compose(gpu, cpu, side);
-        let path = dir.join(format!("{}_{}.png", scene.name.replace(' ', "-"), scale));
+        let path = dir.join(format!("{}_{}.png", name.replace(' ', "-"), scale));
 
         image::save_buffer(
             &path,
@@ -336,4 +391,25 @@ fn write_shots(scene: &Scene, shots: &[(f32, Vec<u8>, Vec<u8>)]) -> PathBuf {
     }
 
     dir
+}
+
+fn draw_rotated_image<R>(
+    renderer: &mut R,
+    handle: &core::image::Handle,
+    bounds: Rectangle,
+    clip_bounds: Rectangle,
+    degrees: f32,
+    scale: f32,
+) -> Vec<u8>
+where
+    R: Headless + core::Renderer + core::image::Renderer<Handle = core::image::Handle>,
+{
+    renderer.reset(Rectangle::with_size(Size::new(LOGICAL, LOGICAL)));
+
+    let mut image = core::image::Image::new(handle.clone());
+    image.rotation = core::Radians(degrees.to_radians());
+
+    renderer.draw_image(image, bounds, clip_bounds);
+
+    renderer.screenshot(physical(scale), scale, BACKGROUND)
 }
