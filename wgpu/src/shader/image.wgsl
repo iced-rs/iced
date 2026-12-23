@@ -37,51 +37,19 @@ fn vs_main(input: VertexInput) -> VertexOutput {
     let corner = vertex_position(input.vertex_index);
 
     let tile = input.tile;
-    let center = input.center;
 
-    // List the unrotated tile corners
-    let corners = array<vec2<f32>, 4>(
-        tile.xy,                              // Top left
-        tile.xy + vec2<f32>(tile.z, 0.0),     // Top right
-        tile.xy + vec2<f32>(0.0, tile.w),     // Bottom left
-        tile.xy + tile.zw                     // Bottom right
+    let cos_r = cos(input.rotation);
+    let sin_r = sin(input.rotation);
+
+    let offset = tile.xy + corner * tile.zw - input.center;
+    out.position = vec4<f32>(
+        vec2<f32>(offset.x * cos_r - offset.y * sin_r, offset.x * sin_r + offset.y * cos_r)
+            + input.center,
+        0.0,
+        1.0,
     );
-
-    // Rotate tile corners around center
-    let cos_r = cos(-input.rotation); // Clockwise
-    let sin_r = sin(-input.rotation);
-    var rotated = array<vec2<f32>, 4>();
-
-    for (var i = 0u; i < 4u; i++) {
-        let c = corners[i] - input.center;
-        rotated[i] = vec2<f32>(c.x * cos_r - c.y * sin_r, c.x * sin_r + c.y * cos_r) + input.center;
-    }
-
-    // Find bounding box of rotated tile
-    var min_xy = rotated[0];
-    var max_xy = rotated[0];
-    for (var i = 1u; i < 4u; i++) {
-        min_xy = min(min_xy, rotated[i]);
-        max_xy = max(max_xy, rotated[i]);
-    }
-    let rotated_bounds = vec4<f32>(min_xy, max_xy - min_xy);
-
-    // Intersect with clip bounds
-    let clip_min = max(rotated_bounds.xy, input.clip_bounds.xy);
-    let clip_max = min(rotated_bounds.xy + rotated_bounds.zw, input.clip_bounds.xy + input.clip_bounds.zw);
-    let clipped_tile = vec4<f32>(clip_min, max(vec2<f32>(0.0), clip_max - clip_min));
-
-    // Calculate the vertex position
-    let v_pos = clipped_tile.xy + corner * clipped_tile.zw;
-    out.position = vec4<f32>(v_pos, 0.0, 1.0);
     out.clip_bounds = input.clip_bounds;
-
-    // Calculate rotated UV
-    let uv = input.atlas_pos + (v_pos - tile.xy) / tile.zw * input.atlas_scale;
-    let uv_center = input.atlas_pos + input.atlas_scale / 2.0;
-
-    let d = uv - uv_center;
-    out.uv = vec2<f32>(d.x * cos_r - d.y * sin_r, d.x * sin_r + d.y * cos_r) + uv_center;
+    out.uv = input.atlas_pos + corner * input.atlas_scale;
 
     out.position = globals.transform * out.position;
     out.border_radius = min(input.border_radius, vec4(min(input.clip_bounds.z, input.clip_bounds.w) / 2.0));
