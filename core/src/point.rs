@@ -1,5 +1,3 @@
-use crate::Vector;
-
 use num_traits::{Float, Num};
 use std::fmt;
 
@@ -57,65 +55,6 @@ where
 impl<T> From<Point<T>> for [T; 2] {
     fn from(point: Point<T>) -> [T; 2] {
         [point.x, point.y]
-    }
-}
-
-impl<T> std::ops::Add<Vector<T>> for Point<T>
-where
-    T: std::ops::Add<Output = T>,
-{
-    type Output = Self;
-
-    fn add(self, vector: Vector<T>) -> Self {
-        Self {
-            x: self.x + vector.x,
-            y: self.y + vector.y,
-        }
-    }
-}
-
-impl<T> std::ops::AddAssign<Vector<T>> for Point<T>
-where
-    T: std::ops::AddAssign,
-{
-    fn add_assign(&mut self, vector: Vector<T>) {
-        self.x += vector.x;
-        self.y += vector.y;
-    }
-}
-
-impl<T> std::ops::Sub<Vector<T>> for Point<T>
-where
-    T: std::ops::Sub<Output = T>,
-{
-    type Output = Self;
-
-    fn sub(self, vector: Vector<T>) -> Self {
-        Self {
-            x: self.x - vector.x,
-            y: self.y - vector.y,
-        }
-    }
-}
-
-impl<T> std::ops::SubAssign<Vector<T>> for Point<T>
-where
-    T: std::ops::SubAssign,
-{
-    fn sub_assign(&mut self, vector: Vector<T>) {
-        self.x -= vector.x;
-        self.y -= vector.y;
-    }
-}
-
-impl<T> std::ops::Sub<Point<T>> for Point<T>
-where
-    T: std::ops::Sub<Output = T>,
-{
-    type Output = Vector<T>;
-
-    fn sub(self, point: Self) -> Vector<T> {
-        Vector::new(self.x - point.x, self.y - point.y)
     }
 }
 
