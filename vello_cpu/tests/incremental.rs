@@ -262,6 +262,17 @@ fn moved_text_group_is_repainted() {
     );
 }
 
+#[test]
+fn rotated_image_reaches_past_its_bounds() {
+    incremental(
+        "rotated_image_reaches_past_its_bounds",
+        1.0,
+        BACKGROUND,
+        |_| {},
+        |r| draw_rotated_image(r),
+    );
+}
+
 fn incremental_text(
     name: &str,
     content: &str,
@@ -492,6 +503,33 @@ fn draw_text_group(renderer: &mut Renderer, transformation: Transformation) {
     renderer.with_transformation(transformation, |renderer| {
         renderer.draw_geometry(frame.into_geometry())
     });
+}
+
+fn draw_rotated_image(renderer: &mut Renderer) {
+    use std::f32::consts::FRAC_PI_4;
+
+    use iced_graphics::core::Point;
+    use iced_graphics::core::Radians;
+    use iced_graphics::core::image::Renderer as _;
+    use iced_graphics::geometry;
+    use iced_graphics::geometry::Renderer as _;
+
+    let handle = iced_graphics::core::image::Handle::from_rgba(8, 32, vec![255; 8 * 32 * 4]);
+    assert!(
+        renderer.load_image(&handle).is_ok(),
+        "the image did not load"
+    );
+
+    let mut image = geometry::Image::new(handle);
+    image.rotation = Radians(FRAC_PI_4);
+
+    let mut frame = geometry::Frame::with_bounds(renderer, LAYER);
+    frame.draw_image(
+        Rectangle::new(Point::new(30.0, 30.0), Size::new(40.0, 40.0)),
+        image,
+    );
+
+    renderer.draw_geometry(frame.into_geometry());
 }
 
 fn draw_layered_quad(renderer: &mut Renderer, bounds: Rectangle, shadow: Shadow, color: Color) {
