@@ -7,12 +7,13 @@ use crate::core::text::{
 use crate::core::{Font, Pixels, Point, Rectangle, Size};
 use crate::text;
 
+use std::cell::Cell;
 use std::fmt;
-use std::sync::{self, Arc};
+use std::rc::{self, Rc};
 
 /// A bunch of text.
 #[derive(Clone, PartialEq)]
-pub struct Paragraph(Arc<Internal>);
+pub struct Paragraph(Rc<Internal>);
 
 #[derive(Clone)]
 struct Internal {
@@ -25,6 +26,7 @@ struct Internal {
     align_y: alignment::Vertical,
     bounds: Size,
     min_bounds: Size,
+    ink_bounds: Cell<Option<Rectangle>>,
     version: text::Version,
     hint: bool,
     hint_factor: f32,
@@ -59,14 +61,11 @@ impl Paragraph {
         let paragraph = self.internal();
 
         Weak {
-            raw: Arc::downgrade(paragraph),
-            min_bounds: paragraph.min_bounds,
-            align_x: paragraph.align_x,
-            align_y: paragraph.align_y,
+            raw: Rc::downgrade(paragraph),
         }
     }
 
-    fn internal(&self) -> &Arc<Internal> {
+    fn internal(&self) -> &Rc<Internal> {
         &self.0
     }
 }
@@ -115,7 +114,7 @@ impl core::text::Paragraph for Paragraph {
 
         let min_bounds = text::align(&mut buffer, font_system.raw(), text.align_x) / hint_factor;
 
-        Self(Arc::new(Internal {
+        Self(Rc::new(Internal {
             buffer,
             hint,
             hint_factor,
@@ -127,6 +126,7 @@ impl core::text::Paragraph for Paragraph {
             ellipsis: text.ellipsis,
             bounds: text.bounds,
             min_bounds,
+            ink_bounds: Cell::default(),
             version: font_system.version(),
             selection: None,
             last_click: None,
@@ -204,7 +204,7 @@ impl core::text::Paragraph for Paragraph {
 
         let min_bounds = text::align(&mut buffer, font_system.raw(), text.align_x) / hint_factor;
 
-        Self(Arc::new(Internal {
+        Self(Rc::new(Internal {
             buffer,
             hint,
             hint_factor,
@@ -216,6 +216,7 @@ impl core::text::Paragraph for Paragraph {
             ellipsis: text.ellipsis,
             bounds: text.bounds,
             min_bounds,
+            ink_bounds: Cell::default(),
             version: font_system.version(),
             selection: None,
             last_click: None,
@@ -223,7 +224,7 @@ impl core::text::Paragraph for Paragraph {
     }
 
     fn resize(&mut self, new_bounds: Size) {
-        let paragraph = Arc::make_mut(&mut self.0);
+        let paragraph = Rc::make_mut(&mut self.0);
 
         let mut font_system = text::font_system().write().expect("Write font system");
 
@@ -240,6 +241,7 @@ impl core::text::Paragraph for Paragraph {
 
         paragraph.bounds = new_bounds;
         paragraph.min_bounds = min_bounds;
+        paragraph.ink_bounds.set(None);
 
         if let Some(Selection { start, end, .. }) = paragraph.selection {
             paragraph.selection = Some(Selection {
@@ -320,6 +322,19 @@ impl core::text::Paragraph for Paragraph {
 
     fn min_bounds(&self) -> Size {
         self.internal().min_bounds
+    }
+
+    fn ink_bounds(&self) -> Rectangle {
+        let internal = self.internal();
+
+        if let Some(ink_bounds) = internal.ink_bounds.get() {
+            return ink_bounds;
+        }
+
+        let ink_bounds = text::measure_ink(&internal.buffer) / internal.hint_factor;
+        internal.ink_bounds.set(Some(ink_bounds));
+
+        ink_bounds
     }
 
     fn hit_test(&self, point: Point) -> Option<Hit> {
@@ -465,7 +480,7 @@ impl core::text::Paragraph for Paragraph {
     fn select(&mut self, start: Point, end: Point, target: Target) {
         use cosmic_text::Edit;
 
-        let paragraph = Arc::make_mut(&mut self.0);
+        let paragraph = Rc::make_mut(&mut self.0);
         let mut font_system = text::font_system().write().expect("write font system");
 
         // Simulate a selection drag
@@ -530,7 +545,7 @@ impl core::text::Paragraph for Paragraph {
     }
 
     fn select_all(&mut self) {
-        let paragraph = Arc::make_mut(&mut self.0);
+        let paragraph = Rc::make_mut(&mut self.0);
 
         let start = cosmic_text::Cursor {
             line: 0,
@@ -557,7 +572,7 @@ impl core::text::Paragraph for Paragraph {
     }
 
     fn deselect(&mut self) {
-        let paragraph = Arc::make_mut(&mut self.0);
+        let paragraph = Rc::make_mut(&mut self.0);
         paragraph.selection = None;
     }
 
@@ -572,7 +587,7 @@ impl core::text::Paragraph for Paragraph {
     fn copy(&mut self) -> Option<String> {
         use cosmic_text::Edit;
 
-        let paragraph = Arc::make_mut(&mut self.0);
+        let paragraph = Rc::make_mut(&mut self.0);
         let selection = paragraph.selection.as_ref()?;
 
         let mut editor =
@@ -586,7 +601,7 @@ impl core::text::Paragraph for Paragraph {
 
 impl Default for Paragraph {
     fn default() -> Self {
-        Self(Arc::new(Internal::default()))
+        Self(Rc::new(Internal::default()))
     }
 }
 
@@ -632,6 +647,7 @@ impl Default for Internal {
             align_y: alignment::Vertical::Top,
             bounds: Size::ZERO,
             min_bounds: Size::ZERO,
+            ink_bounds: Cell::default(),
             version: text::Version::default(),
             hint: false,
             hint_factor: 1.0,
@@ -644,13 +660,7 @@ impl Default for Internal {
 /// A weak reference to a [`Paragraph`].
 #[derive(Debug, Clone)]
 pub struct Weak {
-    raw: sync::Weak<Internal>,
-    /// The minimum bounds of the [`Paragraph`].
-    pub min_bounds: Size,
-    /// The horizontal alignment of the [`Paragraph`].
-    pub align_x: Alignment,
-    /// The vertical alignment of the [`Paragraph`].
-    pub align_y: alignment::Vertical,
+    raw: rc::Weak<Internal>,
 }
 
 impl Weak {

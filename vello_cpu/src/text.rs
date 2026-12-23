@@ -106,7 +106,7 @@ impl Pipeline {
             font_system,
             &mut self.glyph_cache,
             &entry.buffer,
-            text.visible_bounds(entry.min_bounds).position(),
+            text.anchor(entry.min_bounds).position(),
             text.color,
             renderer,
             transformation,

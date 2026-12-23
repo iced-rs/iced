@@ -236,6 +236,7 @@ impl Renderer {
                             color,
                             clip_bounds,
                             transformation,
+                            ..
                         } => {
                             let transformation =
                                 Transformation::scale(viewport.scale_factor()) * *transformation;

@@ -5,7 +5,7 @@ use iced_graphics::core::Renderer as _;
 use iced_graphics::core::alignment;
 use iced_graphics::core::renderer::{Quad, Scale, Settings};
 use iced_graphics::core::text::Alignment;
-use iced_graphics::core::{Background, Color, Rectangle, Shadow, Size, Vector};
+use iced_graphics::core::{Background, Color, Rectangle, Shadow, Size, Text, Vector};
 use iced_vello_cpu::{Renderer, Swapchain};
 use std::path::{Path, PathBuf};
 
@@ -172,11 +172,111 @@ fn aligned_cached_text_is_repainted() {
             1.0,
             BACKGROUND,
             |r| draw_empty_layer(r),
-            |r| draw_cached_text(r, align_x, align_y),
+            |r| {
+                draw_cached_text(
+                    r,
+                    cached_text(
+                        "Hello World",
+                        Size::new(60.0, 20.0),
+                        16.0,
+                        20.0,
+                        align_x,
+                        align_y,
+                    ),
+                )
+            },
         );
     }
 }
 
+#[test]
+fn glyph_ink_past_the_box_is_repainted() {
+    incremental_text(
+        "glyph_ink_past_the_box_is_repainted",
+        "gjpq",
+        40.0,
+        28.0,
+        78.0,
+        alignment::Vertical::Top,
+    );
+}
+
+#[test]
+fn tight_line_height_glyph_ink_is_repainted() {
+    incremental_text(
+        "tight_line_height_glyph_ink_is_repainted",
+        "gjpq",
+        40.0,
+        16.0,
+        78.0,
+        alignment::Vertical::Top,
+    );
+}
+
+#[test]
+fn centered_tight_line_height_glyph_ink_is_repainted() {
+    incremental_text(
+        "centered_tight_line_height_glyph_ink_is_repainted",
+        "gjpq",
+        40.0,
+        16.0,
+        78.0,
+        alignment::Vertical::Center,
+    );
+}
+
+#[test]
+fn wrapped_tight_line_height_glyph_ink_is_repainted() {
+    incremental_text(
+        "wrapped_tight_line_height_glyph_ink_is_repainted",
+        "Hello World",
+        32.0,
+        16.0,
+        40.0,
+        alignment::Vertical::Top,
+    );
+}
+
+#[test]
+fn loose_line_height_glyph_ink_is_repainted() {
+    incremental_text(
+        "loose_line_height_glyph_ink_is_repainted",
+        "Hello World",
+        16.0,
+        32.0,
+        60.0,
+        alignment::Vertical::Top,
+    );
+}
+
+fn incremental_text(
+    name: &str,
+    content: &str,
+    size: f32,
+    line_height: f32,
+    box_width: f32,
+    align_y: alignment::Vertical,
+) {
+    incremental(
+        name,
+        1.0,
+        BACKGROUND,
+        |r| draw_empty_layer(r),
+        |r| {
+            draw_cached_text(
+                r,
+                cached_text(
+                    content,
+                    Size::new(box_width, line_height),
+                    size,
+                    line_height,
+                    Alignment::Default,
+                    align_y,
+                ),
+            )
+        },
+    );
+}
 fn incremental(
     name: &str,
     scale: f32,
@@ -382,29 +482,37 @@ fn draw_empty_layer(renderer: &mut Renderer) {
     renderer.end_layer();
 }
 
-fn draw_cached_text(renderer: &mut Renderer, align_x: Alignment, align_y: alignment::Vertical) {
-    use iced_graphics::core::text::Renderer as _;
+fn cached_text(
+    content: &str,
+    bounds: Size,
+    size: f32,
+    line_height: f32,
+    align_x: Alignment,
+    align_y: alignment::Vertical,
+) -> Text {
     use iced_graphics::core::text::{Ellipsis, LineHeight, Shaping, Wrapping};
-    use iced_graphics::core::{Font, Pixels, Point, Text};
+    use iced_graphics::core::{Font, Pixels};
+
+    Text {
+        content: content.to_string(),
+        bounds,
+        size: Pixels(size),
+        line_height: LineHeight::Absolute(Pixels(line_height)),
+        font: Font::DEFAULT,
+        align_x,
+        align_y,
+        shaping: Shaping::Basic,
+        wrapping: Wrapping::default(),
+        ellipsis: Ellipsis::default(),
+        hint_factor: None,
+    }
+}
+
+fn draw_cached_text(renderer: &mut Renderer, text: Text) {
+    use iced_graphics::core::Point;
+    use iced_graphics::core::text::Renderer as _;
 
     renderer.start_layer(LAYER);
-    renderer.fill_text(
-        Text {
-            content: "Hello World".to_string(),
-            bounds: Size::new(60.0, 20.0),
-            size: Pixels(16.0),
-            line_height: LineHeight::Absolute(Pixels(20.0)),
-            font: Font::DEFAULT,
-            align_x,
-            align_y,
-            shaping: Shaping::Basic,
-            wrapping: Wrapping::default(),
-            ellipsis: Ellipsis::default(),
-            hint_factor: None,
-        },
-        Point::new(20.0, 50.0),
-        Color::WHITE,
-        LAYER,
-    );
+    renderer.fill_text(text, Point::new(20.0, 50.0), Color::WHITE, LAYER);
     renderer.end_layer();
 }

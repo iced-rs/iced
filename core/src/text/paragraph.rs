@@ -54,6 +54,9 @@ pub trait Paragraph: Sized + Default {
     /// [`Paragraph`].
     fn min_bounds(&self) -> Size;
 
+    /// Returns the ink bounds of the [`Paragraph`].
+    fn ink_bounds(&self) -> Rectangle;
+
     /// Tests whether the provided point is within the boundaries of the
     /// [`Paragraph`], returning information about the nearest character.
     fn hit_test(&self, point: Point) -> Option<Hit>;

@@ -5,6 +5,8 @@ use crate::core::{Color, Font, Pixels, Point, Rectangle, Size};
 use crate::text;
 
 use rustc_hash::{FxHashMap, FxHashSet, FxHasher};
+
+use std::cell::Cell;
 use std::collections::hash_map;
 use std::hash::{Hash, Hasher};
 
@@ -66,6 +68,7 @@ impl Cache {
             let _ = entry.insert(Entry {
                 buffer,
                 min_bounds: bounds,
+                ink_bounds: Cell::default(),
             });
 
             for bounds in [
@@ -149,7 +152,7 @@ impl Text {
 
     /// Returns the bounds the text occupies when drawn, for the measured
     /// [`Size`] of its [`Entry`].
-    pub fn visible_bounds(&self, min_bounds: Size) -> Rectangle {
+    pub fn anchor(&self, min_bounds: Size) -> Rectangle {
         let x = match self.align_x {
             Alignment::Default | Alignment::Left | Alignment::Justified => self.bounds.x,
             Alignment::Center => self.bounds.x - min_bounds.width / 2.0,
@@ -214,4 +217,19 @@ pub struct Entry {
     pub buffer: cosmic_text::Buffer,
     /// The minimum bounds of the text.
     pub min_bounds: Size,
+    ink_bounds: Cell<Option<Rectangle>>,
+}
+
+impl Entry {
+    /// Returns the ink bounds of the [`Entry`].
+    pub fn ink_bounds(&self) -> Rectangle {
+        if let Some(ink_bounds) = self.ink_bounds.get() {
+            return ink_bounds;
+        }
+
+        let ink_bounds = text::measure_ink(&self.buffer);
+        self.ink_bounds.set(Some(ink_bounds));
+
+        ink_bounds
+    }
 }

@@ -74,6 +74,7 @@ impl Layer {
             color,
             clip_bounds,
             transformation,
+            ink_bounds: None, // TODO: Damage tracking
         };
 
         self.pending_text.push(paragraph);

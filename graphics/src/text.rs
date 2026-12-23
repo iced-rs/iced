@@ -11,7 +11,7 @@ pub use cosmic_text;
 
 use crate::core::font::{self, Font};
 use crate::core::text::{Alignment, Ellipsis, Shaping, Wrapping};
-use crate::core::{Color, Pixels, Point, Rectangle, Size, Transformation};
+use crate::core::{Color, Pixels, Point, Rectangle, Size, Transformation, Vector};
 
 use std::borrow::Cow;
 use std::cell::RefCell;
@@ -29,6 +29,7 @@ pub enum Text {
         color: Color,
         clip_bounds: Rectangle,
         transformation: Transformation,
+        ink_bounds: Option<Rectangle>,
     },
     /// An editor.
     #[allow(missing_docs)]
@@ -55,13 +56,16 @@ impl Text {
         match self {
             Text::Paragraph {
                 position,
-                paragraph,
                 clip_bounds,
+                ink_bounds: Some(ink_bounds),
                 transformation,
                 ..
-            } => Rectangle::new(*position, paragraph.min_bounds)
+            } => (*ink_bounds + Vector::to(*position))
                 .intersection(clip_bounds)
                 .map(|bounds| bounds * *transformation),
+            Text::Paragraph {
+                ink_bounds: None, ..
+            } => None,
             Text::Editor {
                 editor,
                 position,
@@ -76,9 +80,10 @@ impl Text {
                 let mut allocated = cache.borrow_mut();
                 let (_, entry) = allocated.allocate(font_system.raw(), cached.key());
 
-                cached
-                    .visible_bounds(entry.min_bounds)
-                    .intersection(&cached.clip_bounds)
+                let layout = cached.anchor(entry.min_bounds);
+                let ink = entry.ink_bounds() + Vector::to(layout.position());
+
+                ink.intersection(&cached.clip_bounds)
             }
             Text::Raw { raw, .. } => Some(raw.clip_bounds),
         }
@@ -215,7 +220,7 @@ impl PartialEq for Raw {
     }
 }
 
-/// Measures the dimensions of the given [`cosmic_text::Buffer`].
+/// Measures the layout bounds of the given [`cosmic_text::Buffer`].
 pub fn measure(buffer: &cosmic_text::Buffer) -> (Size, bool) {
     let (width, height, has_rtl) =
         buffer
@@ -229,6 +234,30 @@ pub fn measure(buffer: &cosmic_text::Buffer) -> (Size, bool) {
             });
 
     (Size::new(width, height), has_rtl)
+}
+
+/// Measures the ink bounds of the given [`cosmic_text::Buffer`].
+///
+/// The bounds are relative to the origin of the buffer's layout, so they can be
+/// translated by the position the text is drawn at.
+pub fn measure_ink(buffer: &cosmic_text::Buffer) -> Rectangle {
+    let mut ink: Option<Rectangle> = None;
+
+    for run in buffer.layout_runs() {
+        for glyph in run.glyphs {
+            let anchor = run.line_y + glyph.y - glyph.font_size * glyph.y_offset;
+            let top = anchor - glyph.ascender;
+            let bottom = anchor + glyph.descender;
+            let bounds = Rectangle::new(Point::new(glyph.x, top), Size::new(glyph.w, bottom - top));
+
+            ink = Some(match ink {
+                Some(ink) => ink.union(&bounds),
+                None => bounds,
+            });
+        }
+    }
+
+    ink.unwrap_or_default()
 }
 
 /// Aligns the given [`cosmic_text::Buffer`] with the given [`Alignment`]

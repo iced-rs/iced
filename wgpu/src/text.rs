@@ -536,7 +536,7 @@ fn prepare(
                     (
                         &entry.buffer,
                         None,
-                        cached.visible_bounds(entry.min_bounds).position(),
+                        cached.anchor(entry.min_bounds).position(),
                         cached.color,
                         cached.clip_bounds,
                         Transformation::IDENTITY,

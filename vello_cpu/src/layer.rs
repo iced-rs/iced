@@ -56,12 +56,15 @@ impl Layer {
         clip_bounds: Rectangle,
         transformation: Transformation,
     ) {
+        use core::text::Paragraph as _;
+
         let paragraph = Text::Paragraph {
             paragraph: paragraph.downgrade(),
             position,
             color,
             clip_bounds,
             transformation,
+            ink_bounds: Some(paragraph.ink_bounds()),
         };
 
         self.text.push(Item::Live(paragraph));

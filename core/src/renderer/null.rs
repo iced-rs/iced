@@ -135,6 +135,10 @@ impl text::Paragraph for () {
         Size::ZERO
     }
 
+    fn ink_bounds(&self) -> Rectangle {
+        Rectangle::default()
+    }
+
     fn hit_test(&self, _point: Point) -> Option<text::Hit> {
         None
     }
