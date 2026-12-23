@@ -141,6 +141,11 @@ impl Compositor {
                 let preferred_alpha =
                     if alpha_modes.contains(&wgpu::CompositeAlphaMode::PreMultiplied) {
                         wgpu::CompositeAlphaMode::PreMultiplied
+                    } else if cfg!(target_os = "macos")
+                        && alpha_modes.contains(&wgpu::CompositeAlphaMode::PostMultiplied)
+                    {
+                        // wgpu 30 reports Metal's premultiplied surfaces under this name.
+                        wgpu::CompositeAlphaMode::PostMultiplied
                     } else {
                         wgpu::CompositeAlphaMode::Auto
                     };
