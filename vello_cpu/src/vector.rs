@@ -55,19 +55,18 @@ impl Pipeline {
         let width_scale = bounds.width / width;
         let height_scale = bounds.height / height;
 
-        let transform = vello_cpu::kurbo::Affine::translate(vello_cpu::kurbo::Vec2::new(
-            -f64::from(width) / 2.0,
-            -f64::from(height) / 2.0,
+        let transform = vello_cpu::kurbo::Affine::scale_non_uniform(
+            f64::from(width_scale),
+            f64::from(height_scale),
+        )
+        .then_translate(vello_cpu::kurbo::Vec2::new(
+            -f64::from(bounds.width) / 2.0,
+            -f64::from(bounds.height) / 2.0,
         ))
         .then_rotate(f64::from(svg.rotation.0))
         .then_translate(vello_cpu::kurbo::Vec2::new(
-            f64::from(width) / 2.0,
-            f64::from(height) / 2.0,
-        ))
-        .then_scale_non_uniform(f64::from(width_scale), f64::from(height_scale))
-        .then_translate(vello_cpu::kurbo::Vec2::new(
-            f64::from(bounds.x),
-            f64::from(bounds.y),
+            f64::from(bounds.center_x()),
+            f64::from(bounds.center_y()),
         ))
         .then_scale(f64::from(scale_factor));
 
