@@ -138,9 +138,17 @@ impl Compositor {
 
                 log::info!("Available alpha modes: {alpha_modes:#?}");
 
+                let is_metal = adapter.get_info().backend == wgpu::Backend::Metal;
+
                 let preferred_alpha =
                     if alpha_modes.contains(&wgpu::CompositeAlphaMode::PreMultiplied) {
                         wgpu::CompositeAlphaMode::PreMultiplied
+                    } else if is_metal
+                        && alpha_modes.contains(&wgpu::CompositeAlphaMode::PostMultiplied)
+                    {
+                        // Metal expects premultiplied alpha, but `wgpu` mislabels it before v31.
+                        // TODO: Remove once we update to `wgpu` 31 (gfx-rs/wgpu#9922)
+                        wgpu::CompositeAlphaMode::PostMultiplied
                     } else {
                         wgpu::CompositeAlphaMode::Auto
                     };
