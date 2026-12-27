@@ -16,6 +16,7 @@ mod mouse_area;
 mod pin;
 mod responsive;
 mod stack;
+mod tap;
 mod themer;
 
 pub mod button;

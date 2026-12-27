@@ -77,6 +77,7 @@ use crate::core::{
     Shell, Size, Theme, Vector, Widget,
 };
 use crate::overlay::menu::{self, Menu};
+use crate::tap::Tap;
 
 use std::borrow::Borrow;
 use std::f32;
@@ -441,9 +442,17 @@ where
     ) {
         let state = tree.state.downcast_mut::<State<Renderer::Paragraph>>();
 
+        // A touch opens the list on lift, so a drag can scroll instead; any
+        // press closes it
+        let is_press = match event {
+            Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left)) => true,
+            Event::Touch(touch::Event::FingerPressed { .. }) if state.is_open => true,
+            Event::Touch(_) => state.tap.update(event, cursor, layout.bounds(), shell),
+            _ => false,
+        };
+
         match event {
-            Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left))
-            | Event::Touch(touch::Event::FingerPressed { .. }) => {
+            _ if is_press => {
                 if state.is_open {
                     // Event wasn't processed by overlay, so cursor was clicked either outside its
                     // bounds or on the drop-down, either way we close the overlay.
@@ -773,6 +782,7 @@ struct State<P: text::Paragraph> {
     hovered_option: Option<usize>,
     options: Vec<paragraph::Plain<P>>,
     placeholder: paragraph::Plain<P>,
+    tap: Tap,
 }
 
 impl<P: text::Paragraph> State<P> {
@@ -785,6 +795,7 @@ impl<P: text::Paragraph> State<P> {
             hovered_option: Option::default(),
             options: Vec::new(),
             placeholder: paragraph::Plain::default(),
+            tap: Tap::default(),
         }
     }
 }

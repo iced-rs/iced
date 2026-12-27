@@ -35,7 +35,6 @@ use crate::core::layout;
 use crate::core::mouse;
 use crate::core::renderer;
 use crate::core::text;
-use crate::core::touch;
 use crate::core::widget;
 use crate::core::widget::tree::{self, Tree};
 use crate::core::window;
@@ -43,6 +42,7 @@ use crate::core::{
     Background, Border, Color, Event, Font, Layout, Length, Pixels, Rectangle, Shell, Size, Theme,
     Widget,
 };
+use crate::tap::Tap;
 
 /// A toggler widget.
 ///
@@ -236,11 +236,14 @@ where
     Renderer: text::Renderer,
 {
     fn tag(&self) -> tree::Tag {
-        tree::Tag::of::<text::paragraph::Plain<Renderer::Paragraph>>()
+        tree::Tag::of::<State<Renderer::Paragraph>>()
     }
 
     fn state(&self) -> tree::State {
-        tree::State::new(text::paragraph::Plain::<Renderer::Paragraph>::default())
+        tree::State::new(State::<Renderer::Paragraph> {
+            paragraph: text::paragraph::Plain::default(),
+            tap: Tap::default(),
+        })
     }
 
     fn size(&self) -> Size<Length> {
@@ -270,9 +273,10 @@ where
         let track = Size::new(2.0 * size, size);
 
         let label = if let Some(label) = self.label.as_deref() {
-            let state = tree
+            let state = &mut tree
                 .state
-                .downcast_mut::<text::paragraph::Plain<Renderer::Paragraph>>();
+                .downcast_mut::<State<Renderer::Paragraph>>()
+                .paragraph;
 
             widget::text::layout(
                 state,
@@ -307,7 +311,7 @@ where
 
     fn update(
         &mut self,
-        _tree: &mut Tree,
+        tree: &mut Tree,
         event: &Event,
         layout: Layout,
         cursor: mouse::Cursor,
@@ -315,21 +319,16 @@ where
         shell: &mut Shell<'_, Message>,
         _viewport: &Rectangle,
     ) {
+        let tap = &mut tree.state.downcast_mut::<State<Renderer::Paragraph>>().tap;
+
         let Some(on_toggle) = &self.on_toggle else {
+            // Forget a press made before the toggler was disabled
+            *tap = Tap::default();
             return;
         };
 
-        match event {
-            Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left))
-            | Event::Touch(touch::Event::FingerPressed { .. }) => {
-                let mouse_over = cursor.is_over(layout.bounds());
-
-                if mouse_over {
-                    shell.publish(on_toggle(!self.is_toggled));
-                    shell.capture_event();
-                }
-            }
-            _ => {}
+        if tap.press(event, cursor, layout.bounds(), shell) {
+            shell.publish(on_toggle(!self.is_toggled));
         }
 
         let current_status = if self.on_toggle.is_none() {
@@ -398,9 +397,10 @@ where
         if self.label.is_some() {
             let (label_layout, _) = children.next().unwrap();
 
-            let state = tree
+            let state = &tree
                 .state
-                .downcast_ref::<text::paragraph::Plain<Renderer::Paragraph>>();
+                .downcast_ref::<State<Renderer::Paragraph>>()
+                .paragraph;
 
             crate::text::draw(
                 renderer,
@@ -472,6 +472,12 @@ where
             style.foreground,
         );
     }
+}
+
+/// The state of a [`Toggler`].
+struct State<P: text::Paragraph> {
+    paragraph: text::paragraph::Plain<P>,
+    tap: Tap,
 }
 
 /// The possible status of a [`Toggler`].

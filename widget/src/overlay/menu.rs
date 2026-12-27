@@ -6,7 +6,6 @@ use crate::core::mouse;
 use crate::core::overlay;
 use crate::core::renderer;
 use crate::core::text::{self, Text};
-use crate::core::touch;
 use crate::core::widget::Meta;
 use crate::core::widget::tree::{self, Tree};
 use crate::core::window;
@@ -16,6 +15,7 @@ use crate::core::{
 };
 use crate::core::{Shell, Widget};
 use crate::scrollable::{self, Scrollable};
+use crate::tap::Tap;
 
 /// A list of selectable options.
 pub struct Menu<'a, 'b, T, Message, Theme = crate::Theme>
@@ -378,6 +378,7 @@ where
 
 struct ListState {
     is_hovered: Option<bool>,
+    tap: Tap,
 }
 
 impl<T, Message, Theme> Meta for List<'_, '_, T, Message, Theme> where Theme: Catalog {}
@@ -394,7 +395,10 @@ where
     }
 
     fn state(&self) -> tree::State {
-        tree::State::new(ListState { is_hovered: None })
+        tree::State::new(ListState {
+            is_hovered: None,
+            tap: Tap::default(),
+        })
     }
 
     fn size(&self) -> Size<Length> {
@@ -473,15 +477,19 @@ where
                     *self.hovered_option = Some(new_hovered_option);
                 }
             }
-            Event::Touch(touch::Event::FingerPressed { .. }) => {
-                if let Some(cursor_position) = cursor.position_in(layout.bounds()) {
+            // A touch selects on lift, so a drag can scroll the list instead
+            Event::Touch(_) => {
+                let state = tree.state.downcast_mut::<ListState>();
+
+                if state.tap.update(event, cursor, layout.bounds(), shell)
+                    && let Some(cursor_position) = cursor.position_in(layout.bounds())
+                {
                     let option_index = (cursor_position.y / option_height) as usize;
 
                     *self.hovered_option = Some(option_index);
 
                     if let Some(option) = self.options.get(option_index) {
                         shell.publish((self.on_selected)(option.clone()));
-                        shell.capture_event();
                     }
                 }
             }
