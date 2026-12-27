@@ -1190,6 +1190,13 @@ async fn run_instance<P>(
                             }
                         }
 
+                        // After the actions of the batch, which may need the cursor
+                        for (_id, window) in window_manager.iter_mut() {
+                            if window.state.clear_lifted_cursor() {
+                                window.request_redraw(window::RedrawRequest::NextFrame);
+                            }
+                        }
+
                         if let Some(redraw_at) = window_manager.redraw_at() {
                             let _ = control_sender
                                 .start_send(Control::ChangeFlow(ControlFlow::WaitUntil(redraw_at)));

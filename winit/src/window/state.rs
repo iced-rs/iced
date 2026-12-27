@@ -5,7 +5,7 @@ use crate::core::{mouse, theme, window};
 use crate::graphics::Viewport;
 use crate::program::{self, Program};
 
-use winit::event::{Touch, WindowEvent};
+use winit::event::{Touch, TouchPhase, WindowEvent};
 use winit::window::Window;
 
 use std::fmt::{Debug, Formatter};
@@ -19,6 +19,7 @@ where
     viewport: Viewport,
     surface_version: u64,
     cursor_position: Option<winit::dpi::PhysicalPosition<f64>>,
+    fingers: Fingers,
     modifiers: winit::keyboard::ModifiersState,
     theme: Option<P::Theme>,
     theme_mode: theme::Mode,
@@ -75,6 +76,7 @@ where
             viewport,
             surface_version: 0,
             cursor_position: None,
+            fingers: Fingers::default(),
             modifiers: winit::keyboard::ModifiersState::default(),
             theme,
             theme_mode,
@@ -118,6 +120,21 @@ where
 
     pub fn modifiers(&self) -> winit::keyboard::ModifiersState {
         self.modifiers
+    }
+
+    /// Clears the cursor position if the last finger has lifted, so widgets
+    /// do not stay hovered after a tap. Returns whether it was cleared.
+    ///
+    /// Call it after the events of a batch and their actions are processed:
+    /// the lift itself still needs the position.
+    pub fn clear_lifted_cursor(&mut self) -> bool {
+        if !std::mem::take(&mut self.fingers.is_lifted) {
+            return false;
+        }
+
+        self.cursor_position = None;
+
+        true
     }
 
     pub fn theme(&self) -> &P::Theme {
@@ -165,11 +182,22 @@ where
                 );
                 self.surface_version += 1;
             }
-            WindowEvent::CursorMoved { position, .. }
-            | WindowEvent::Touch(Touch {
-                location: position, ..
+            WindowEvent::CursorMoved { position, .. } => {
+                self.cursor_position = Some(*position);
+                self.fingers.is_lifted = false;
+            }
+            WindowEvent::Touch(Touch {
+                location: position,
+                phase,
+                id,
+                ..
             }) => {
                 self.cursor_position = Some(*position);
+                self.fingers.update(*phase, *id);
+            }
+            WindowEvent::Focused(false) => {
+                // A finger whose lift was missed would keep the cursor forever
+                self.fingers.pressed.clear();
             }
             WindowEvent::CursorLeft { .. } => {
                 self.cursor_position = None;
@@ -258,5 +286,53 @@ where
 
             self.theme_mode = new_mode;
         }
+    }
+}
+
+/// The fingers touching a window.
+#[derive(Debug, Default)]
+struct Fingers {
+    pressed: Vec<u64>,
+    /// Whether the last finger lifted or was lost.
+    is_lifted: bool,
+}
+
+impl Fingers {
+    fn update(&mut self, phase: TouchPhase, id: u64) {
+        match phase {
+            TouchPhase::Started => {
+                if !self.pressed.contains(&id) {
+                    self.pressed.push(id);
+                }
+
+                self.is_lifted = false;
+            }
+            TouchPhase::Moved => {}
+            TouchPhase::Ended | TouchPhase::Cancelled => {
+                self.pressed.retain(|pressed| *pressed != id);
+                self.is_lifted = self.pressed.is_empty();
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn lifted_once_the_last_finger_lifts() {
+        let mut fingers = Fingers::default();
+
+        fingers.update(TouchPhase::Started, 1);
+        fingers.update(TouchPhase::Started, 2);
+        fingers.update(TouchPhase::Ended, 1);
+        assert!(!fingers.is_lifted);
+
+        fingers.update(TouchPhase::Cancelled, 2);
+        assert!(fingers.is_lifted);
+
+        fingers.update(TouchPhase::Started, 3);
+        assert!(!fingers.is_lifted);
     }
 }
