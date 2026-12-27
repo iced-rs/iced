@@ -151,17 +151,24 @@ impl Compositor {
 
         log::info!("Selected format: {format:?} with alpha mode: {alpha_mode:?}");
 
+        // Last resort: the adapter's own limits
         #[cfg(target_arch = "wasm32")]
-        let limits = [wgpu::Limits::downlevel_webgl2_defaults().using_resolution(adapter.limits())];
+        let limits = [
+            wgpu::Limits::downlevel_webgl2_defaults().using_resolution(adapter.limits()),
+            adapter.limits(),
+        ];
 
         #[cfg(not(target_arch = "wasm32"))]
         let limits = [
             wgpu::Limits::default().using_resolution(adapter.limits()),
             wgpu::Limits::downlevel_defaults().using_resolution(adapter.limits()),
+            adapter.limits(),
         ];
 
+        let last_resort = limits.len() - 1;
+
         let limits = limits.into_iter().map(|limits| wgpu::Limits {
-            max_non_sampler_bindings: 2048,
+            max_non_sampler_bindings: limits.max_non_sampler_bindings.min(2048),
             ..limits
         });
 
@@ -174,7 +181,7 @@ impl Compositor {
 
         let mut errors = Vec::new();
 
-        for required_limits in limits {
+        for (i, required_limits) in limits.enumerate() {
             let result = adapter
                 .request_device(&wgpu::DeviceDescriptor {
                     label: Some("iced_wgpu::window::compositor device descriptor"),
@@ -188,6 +195,10 @@ impl Compositor {
 
             match result {
                 Ok((device, queue)) => {
+                    // Below the presets, pipelines may exceed the device limits
+                    let scope = (i == last_resort)
+                        .then(|| device.push_error_scope(wgpu::ErrorFilter::Validation));
+
                     let engine = Engine::new(
                         &adapter,
                         device,
@@ -196,6 +207,13 @@ impl Compositor {
                         settings.antialiasing,
                         shell,
                     );
+
+                    if let Some(scope) = scope
+                        && let Some(error) = scope.pop().await
+                    {
+                        log::error!("Pipeline creation failed with {required_limits:?}: {error}");
+                        break;
+                    }
 
                     return Ok(Compositor {
                         instance,
