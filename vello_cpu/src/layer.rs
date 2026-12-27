@@ -274,7 +274,6 @@ impl Layer {
             |item| match item {
                 Item::Live(primitive) => vec![primitive.visible_bounds()],
                 Item::Group(primitives, group_bounds, transformation) => primitives
-                    .as_slice()
                     .iter()
                     .map(geometry::Primitive::visible_bounds)
                     .map(|bounds| bounds * *transformation)
