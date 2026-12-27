@@ -62,6 +62,7 @@ use program::Program;
 
 use rustc_hash::FxHashMap;
 use std::borrow::Cow;
+use std::collections::VecDeque;
 use std::mem::ManuallyDrop;
 use std::slice;
 use std::sync::Arc;
@@ -153,6 +154,8 @@ where
         receiver: mpsc::UnboundedReceiver<Control>,
         error: Option<Error>,
         system_theme: Option<oneshot::Sender<theme::Mode>>,
+        is_resumed: bool,
+        deferred: VecDeque<Control>,
 
         #[cfg(target_arch = "wasm32")]
         canvas: Option<web_sys::HtmlCanvasElement>,
@@ -166,6 +169,8 @@ where
         receiver: control_receiver,
         error: None,
         system_theme: Some(system_theme_sender),
+        is_resumed: false,
+        deferred: VecDeque::new(),
 
         #[cfg(target_arch = "wasm32")]
         canvas: None,
@@ -183,6 +188,22 @@ where
                         .unwrap_or_default(),
                 );
             }
+
+            self.is_resumed = true;
+
+            self.process_event(
+                event_loop,
+                Event::EventLoopAwakened(winit::event::Event::Resumed),
+            );
+        }
+
+        fn suspended(&mut self, event_loop: &winit::event_loop::ActiveEventLoop) {
+            self.is_resumed = false;
+
+            self.process_event(
+                event_loop,
+                Event::EventLoopAwakened(winit::event::Event::Suspended),
+            );
         }
 
         fn new_events(
@@ -257,6 +278,16 @@ where
     }
 
     impl<Message> Runner<Message> {
+        fn next_control(&mut self) -> Option<Control> {
+            if self.is_resumed
+                && let Some(control) = self.deferred.pop_front()
+            {
+                return Some(control);
+            }
+
+            self.receiver.try_recv().ok()
+        }
+
         fn process_event(
             &mut self,
             event_loop: &winit::event_loop::ActiveEventLoop,
@@ -272,8 +303,12 @@ where
                 let poll = self.instance.as_mut().poll(&mut self.context);
 
                 match poll {
-                    task::Poll::Pending => match self.receiver.try_recv() {
-                        Ok(control) => match control {
+                    task::Poll::Pending => match self.next_control() {
+                        Some(control) => match control {
+                            // Windows are created once resumed
+                            control @ Control::CreateWindow { .. } if !self.is_resumed => {
+                                self.deferred.push_back(control);
+                            }
                             Control::ChangeFlow(flow) => {
                                 use winit::event_loop::ControlFlow;
 
@@ -404,7 +439,7 @@ where
                                 }
                             }
                         },
-                        _ => {
+                        None => {
                             break;
                         }
                     },
@@ -714,6 +749,40 @@ async fn run_instance<P>(
                             ),
                         ));
                     }
+                    event::Event::Suspended => {
+                        for (id, window) in window_manager.iter_mut() {
+                            if window.surface.take().is_some() {
+                                events.push((id, core::Event::Window(window::Event::Suspended)));
+                            }
+                        }
+                    }
+                    event::Event::Resumed => {
+                        let Some(compositor) = compositor.as_mut() else {
+                            continue;
+                        };
+
+                        for (id, window) in window_manager.iter_mut() {
+                            if window.surface.is_some() {
+                                continue;
+                            }
+
+                            // Window was resized while suspended
+                            let is_resized =
+                                window.surface_version != window.state.surface_version();
+
+                            window.create_surface(compositor);
+                            window.raw.request_redraw();
+
+                            if is_resized && let Some(ui) = user_interfaces.remove(&id) {
+                                let _ = user_interfaces.insert(
+                                    id,
+                                    ui.relayout(window.state.logical_size(), &mut window.renderer),
+                                );
+                            }
+
+                            events.push((id, core::Event::Window(window::Event::Resumed)));
+                        }
+                    }
                     event::Event::UserEvent(action) => {
                         run_action(
                             action,
@@ -750,7 +819,10 @@ async fn run_instance<P>(
                         let physical_size = window.state.physical_size();
                         let mut logical_size = window.state.logical_size();
 
-                        if physical_size.width == 0 || physical_size.height == 0 {
+                        if physical_size.width == 0
+                            || physical_size.height == 0
+                            || window.surface.is_none()
+                        {
                             continue;
                         }
 
@@ -935,10 +1007,12 @@ async fn run_instance<P>(
 
                         window.draw_preedit();
 
+                        let surface = window.surface.as_mut().expect("Window has a surface");
+
                         let present_span = debug::present(id);
                         match current_compositor.present(
                             &mut window.renderer,
-                            &mut window.surface,
+                            surface,
                             window.state.viewport(),
                             window.state.background_color(),
                             || window.raw.pre_present_notify(),
@@ -981,11 +1055,11 @@ async fn run_instance<P>(
                                         );
 
                                         if matches!(error, compositor::SurfaceError::Lost) {
-                                            window.surface = current_compositor
-                                                .create_surface(window.raw.clone());
+                                            window.create_surface(current_compositor);
+                                        } else {
+                                            window.configure_surface(current_compositor);
                                         }
 
-                                        window.configure_surface(current_compositor);
                                         window.raw.request_redraw();
                                     }
                                 }
@@ -1751,11 +1825,13 @@ fn run_action<'a, P, C>(
 
                 window_manager.replace_with(|mut window| {
                     drop(window.renderer);
-                    drop(window.surface);
 
                     window.renderer = new_compositor.create_renderer(*renderer_settings);
-                    window.surface = new_compositor.create_surface(window.raw.clone());
-                    window.configure_surface(&mut new_compositor);
+
+                    // A suspended window gets its surface when resumed
+                    if window.surface.is_some() {
+                        window.create_surface(&mut new_compositor);
+                    }
 
                     window
                 });

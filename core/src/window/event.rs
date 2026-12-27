@@ -47,6 +47,19 @@ pub enum Event {
     /// A window was unfocused.
     Unfocused,
 
+    /// The application was suspended and the window stopped rendering.
+    ///
+    /// ## Platform-specific
+    ///
+    /// - **Web:** Sent when the page enters the back/forward cache.
+    /// - **Linux / macOS / Windows:** Not sent.
+    Suspended,
+
+    /// The application was resumed and the window renders again.
+    ///
+    /// It is only sent after [`Suspended`](Self::Suspended).
+    Resumed,
+
     /// A file is being hovered over the window.
     ///
     /// When the user hovers multiple files at once, this event will be emitted
