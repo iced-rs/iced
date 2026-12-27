@@ -471,7 +471,7 @@ async fn run_instance<P>(
     mut control_sender: mpsc::UnboundedSender<Control>,
     display_handle: winit::event_loop::OwnedDisplayHandle,
     is_daemon: bool,
-    backend_settings: backend::Settings,
+    mut backend_settings: backend::Settings,
     mut renderer_settings: renderer::Settings,
     default_fonts: Vec<Cow<'static, [u8]>>,
     mut _system_theme: oneshot::Receiver<theme::Mode>,
@@ -486,6 +486,9 @@ async fn run_instance<P>(
     let mut is_window_opening = !is_daemon;
 
     let mut compositor = None;
+
+    #[cfg(not(target_arch = "wasm32"))]
+    let mut recreate_failed_at: Option<Instant> = None;
     let mut events = Vec::new();
     let mut messages = shell::Bus::new();
     let mut actions = 0;
@@ -731,6 +734,7 @@ async fn run_instance<P>(
                             &mut is_window_opening,
                             &mut system_theme,
                             &mut renderer_settings,
+                            &mut backend_settings,
                         );
                         actions += 1;
                     }
@@ -739,6 +743,40 @@ async fn run_instance<P>(
                         event: event::WindowEvent::RedrawRequested,
                         ..
                     } => {
+                        // TODO: Recover on Wasm, where there is no `block_on`
+                        #[cfg(not(target_arch = "wasm32"))]
+                        if compositor.as_ref().is_some_and(Compositor::is_lost) {
+                            const RETRY: Duration = Duration::from_secs(1);
+
+                            if recreate_failed_at.is_none_or(|at| at.elapsed() >= RETRY) {
+                                log::info!("Recreating the compositor");
+
+                                recreate_failed_at = match recreate_compositor(
+                                    backend_settings.clone(),
+                                    &proxy,
+                                    &mut runtime,
+                                    &mut compositor,
+                                    &mut window_manager,
+                                    renderer_settings,
+                                ) {
+                                    Ok(()) => None,
+                                    Err(error) => {
+                                        log::error!("Failed to recreate the compositor: {error}");
+
+                                        Some(Instant::now())
+                                    }
+                                };
+                            }
+
+                            if let Some(at) = recreate_failed_at {
+                                if let Some((_id, window)) = window_manager.get_mut_alias(id) {
+                                    window.request_redraw(window::RedrawRequest::At(at + RETRY));
+                                }
+
+                                continue;
+                            }
+                        }
+
                         let Some(mut current_compositor) = compositor.as_mut() else {
                             continue;
                         };
@@ -858,6 +896,7 @@ async fn run_instance<P>(
                                         &mut is_window_opening,
                                         &mut system_theme,
                                         &mut renderer_settings,
+                                        &mut backend_settings,
                                     );
                                 }
 
@@ -1049,6 +1088,7 @@ async fn run_instance<P>(
                                 &mut is_window_opening,
                                 &mut system_theme,
                                 &mut renderer_settings,
+                                &mut backend_settings,
                             );
                         } else {
                             window.state.update(&program, &window.raw, &window_event);
@@ -1182,6 +1222,7 @@ async fn run_instance<P>(
                                     &mut is_window_opening,
                                     &mut system_theme,
                                     &mut renderer_settings,
+                                    &mut backend_settings,
                                 );
                             }
 
@@ -1301,6 +1342,7 @@ fn run_action<'a, P, C>(
     is_window_opening: &mut bool,
     system_theme: &mut theme::Mode,
     renderer_settings: &mut renderer::Settings,
+    _backend_settings: &mut backend::Settings,
 ) where
     P: Program,
     C: Compositor<Renderer = P::Renderer> + 'static,
@@ -1728,41 +1770,24 @@ fn run_action<'a, P, C>(
         Action::Backend(action) => match action {
             #[cfg(not(target_arch = "wasm32"))]
             backend::Action::Configure(settings, sender) => {
-                let shell = Shell::new(_proxy.clone());
-
-                let mut new_compositor = if let Some(window) = window_manager.first() {
-                    match runtime.block_on(C::new(
-                        settings,
-                        window.raw.clone(),
-                        window.raw.clone(),
-                        shell,
-                    )) {
-                        Ok(compositor) => compositor,
-                        Err(error) => {
-                            let _ = sender.send(Err(error));
-                            return;
-                        }
-                    }
-                } else {
+                if window_manager.first().is_none() {
                     return;
-                };
+                }
 
-                graphics::cache::invalidate_all();
+                let result = recreate_compositor(
+                    settings.clone(),
+                    _proxy,
+                    runtime,
+                    compositor,
+                    window_manager,
+                    *renderer_settings,
+                );
 
-                window_manager.replace_with(|mut window| {
-                    drop(window.renderer);
-                    drop(window.surface);
+                if result.is_ok() {
+                    *_backend_settings = settings;
+                }
 
-                    window.renderer = new_compositor.create_renderer(*renderer_settings);
-                    window.surface = new_compositor.create_surface(window.raw.clone());
-                    window.configure_surface(&mut new_compositor);
-
-                    window
-                });
-
-                *compositor = Some(new_compositor);
-
-                let _ = sender.send(Ok(()));
+                let _ = sender.send(result);
             }
             #[cfg(target_arch = "wasm32")]
             backend::Action::Configure(_, _) => {}
@@ -1872,6 +1897,53 @@ pub fn user_force_quit(
         } if c == "q" && _modifiers.super_key() => true,
         _ => false,
     }
+}
+
+/// Creates a new compositor for the windows in the [`window::Manager`] and
+/// replaces their renderers and surfaces.
+///
+/// Keeps the current compositor if the new one cannot be created.
+#[cfg(not(target_arch = "wasm32"))]
+fn recreate_compositor<P, C>(
+    settings: backend::Settings,
+    proxy: &Proxy<P::Message>,
+    runtime: &mut Runtime<P::Executor, Proxy<P::Message>, Action<P::Message>>,
+    compositor: &mut Option<C>,
+    window_manager: &mut window::Manager<P, C>,
+    renderer_settings: renderer::Settings,
+) -> Result<(), backend::Error>
+where
+    P: Program,
+    C: Compositor<Renderer = P::Renderer> + 'static,
+    P::Theme: theme::Base,
+{
+    let Some(window) = window_manager.first() else {
+        return Ok(());
+    };
+
+    let mut new_compositor = runtime.block_on(C::new(
+        settings,
+        window.raw.clone(),
+        window.raw.clone(),
+        Shell::new(proxy.clone()),
+    ))?;
+
+    graphics::cache::invalidate_all();
+
+    window_manager.replace_with(|mut window| {
+        drop(window.renderer);
+        drop(window.surface);
+
+        window.renderer = new_compositor.create_renderer(renderer_settings);
+        window.surface = new_compositor.create_surface(window.raw.clone());
+        window.configure_surface(&mut new_compositor);
+
+        window
+    });
+
+    *compositor = Some(new_compositor);
+
+    Ok(())
 }
 
 #[cfg(feature = "sysinfo")]

@@ -7,6 +7,9 @@ use crate::graphics::compositor;
 use crate::graphics::{self, Antialiasing, Shell, Viewport};
 use crate::{Engine, Renderer};
 
+use std::sync::Arc;
+use std::sync::atomic::{self, AtomicBool};
+
 /// A window graphics backend for iced powered by `wgpu`.
 pub struct Compositor {
     instance: wgpu::Instance,
@@ -15,6 +18,7 @@ pub struct Compositor {
     alpha_mode: wgpu::CompositeAlphaMode,
     engine: Engine,
     settings: Settings,
+    is_lost: Arc<AtomicBool>,
 }
 
 /// A compositor error.
@@ -188,6 +192,20 @@ impl Compositor {
 
             match result {
                 Ok((device, queue)) => {
+                    let is_lost = Arc::new(AtomicBool::new(false));
+
+                    device.set_device_lost_callback({
+                        let is_lost = is_lost.clone();
+                        let shell = shell.clone();
+
+                        move |reason, message| {
+                            log::error!("Graphics device lost ({reason:?}): {message}");
+
+                            is_lost.store(true, atomic::Ordering::Relaxed);
+                            shell.request_redraw();
+                        }
+                    });
+
                     let engine = Engine::new(
                         &adapter,
                         device,
@@ -204,6 +222,7 @@ impl Compositor {
                         alpha_mode,
                         engine,
                         settings,
+                        is_lost,
                     });
                 }
                 Err(error) => {
@@ -355,6 +374,10 @@ impl graphics::Compositor for Compositor {
         background_color: Color,
     ) -> Vec<u8> {
         renderer.screenshot(viewport, background_color)
+    }
+
+    fn is_lost(&self) -> bool {
+        self.is_lost.load(atomic::Ordering::Relaxed)
     }
 }
 
