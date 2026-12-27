@@ -92,6 +92,12 @@ pub trait Compositor: Sized {
         viewport: &Viewport,
         background_color: Color,
     ) -> Vec<u8>;
+
+    /// Returns `true` if the graphics device of the [`Compositor`] was lost
+    /// and it must be recreated.
+    fn is_lost(&self) -> bool {
+        false
+    }
 }
 
 /// A window that can be used in a [`Compositor`].

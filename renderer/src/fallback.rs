@@ -375,6 +375,10 @@ where
             _ => unreachable!(),
         }
     }
+
+    fn is_lost(&self) -> bool {
+        delegate!(self, compositor, compositor.is_lost())
+    }
 }
 
 #[cfg(feature = "wgpu-bare")]
