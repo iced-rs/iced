@@ -33,6 +33,8 @@ impl<'a, Message, W> MouseArea<'a, Message, W> {
     }
 
     /// The message to emit on a left button release.
+    ///
+    /// It is also emitted when a touch press turns into a scroll.
     #[must_use]
     pub fn on_release(mut self, message: Message) -> Self {
         self.on_release = Some(message);
@@ -126,6 +128,8 @@ struct State {
     bounds: Rectangle,
     cursor_position: Option<Point>,
     previous_click: Option<mouse::Click>,
+    /// The finger pressing the [`MouseArea`], if any.
+    finger: Option<touch::Finger>,
 }
 
 impl<'a, Message, W> MouseArea<'a, Message, W> {
@@ -320,6 +324,23 @@ fn update<Message: Clone, W>(
         }
     }
 
+    match event {
+        Event::Touch(touch::Event::FingerLifted { id, .. }) if state.finger == Some(*id) => {
+            state.finger = None;
+        }
+        // A press that turned into a scroll is released
+        Event::Touch(touch::Event::FingerLost { id, .. }) if state.finger == Some(*id) => {
+            state.finger = None;
+
+            if let Some(message) = widget.on_release.as_ref() {
+                shell.publish(message.clone());
+            }
+
+            return;
+        }
+        _ => {}
+    }
+
     if !cursor.is_over(layout.bounds()) {
         return;
     }
@@ -327,6 +348,10 @@ fn update<Message: Clone, W>(
     match event {
         Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left))
         | Event::Touch(touch::Event::FingerPressed { .. }) => {
+            if let Event::Touch(touch::Event::FingerPressed { id, .. }) = event {
+                state.finger = Some(*id);
+            }
+
             if let Some(message) = widget.on_press.as_ref() {
                 shell.publish(message.clone());
                 shell.capture_event();

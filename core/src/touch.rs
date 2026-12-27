@@ -1,6 +1,10 @@
 //! Build touch events.
 use crate::Point;
 
+/// The distance a finger may move, in logical pixels, before a press stops
+/// being a tap and becomes a drag.
+pub const TAP_SLOP: f32 = 8.0;
+
 /// A touch interaction.
 #[derive(Debug, Clone, Copy, PartialEq)]
 #[allow(missing_docs)]

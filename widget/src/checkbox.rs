@@ -38,7 +38,6 @@ use crate::core::mouse;
 use crate::core::renderer;
 use crate::core::text;
 use crate::core::theme::palette;
-use crate::core::touch;
 use crate::core::widget;
 use crate::core::widget::tree::{self, Tree};
 use crate::core::window;
@@ -46,6 +45,7 @@ use crate::core::{
     Background, Border, Color, Event, Font, Layout, Length, Pixels, Rectangle, Shell, Size, Theme,
     Widget,
 };
+use crate::tap::Tap;
 
 /// A box that can be checked.
 ///
@@ -259,11 +259,14 @@ where
     Theme: Catalog,
 {
     fn tag(&self) -> tree::Tag {
-        tree::Tag::of::<text::paragraph::Plain<Renderer::Paragraph>>()
+        tree::Tag::of::<State<Renderer::Paragraph>>()
     }
 
     fn state(&self) -> tree::State {
-        tree::State::new(text::paragraph::Plain::<Renderer::Paragraph>::default())
+        tree::State::new(State::<Renderer::Paragraph> {
+            paragraph: text::paragraph::Plain::default(),
+            tap: Tap::default(),
+        })
     }
 
     fn size(&self) -> Size<Length> {
@@ -290,9 +293,10 @@ where
         };
 
         let label = if let Some(label) = self.label.as_deref() {
-            let state = tree
+            let state = &mut tree
                 .state
-                .downcast_mut::<text::paragraph::Plain<Renderer::Paragraph>>();
+                .downcast_mut::<State<Renderer::Paragraph>>()
+                .paragraph;
 
             widget::text::layout(
                 state,
@@ -321,7 +325,7 @@ where
 
     fn update(
         &mut self,
-        _tree: &mut Tree,
+        tree: &mut Tree,
         event: &Event,
         layout: Layout,
         cursor: mouse::Cursor,
@@ -329,17 +333,15 @@ where
         shell: &mut Shell<'_, Message>,
         _viewport: &Rectangle,
     ) {
-        match event {
-            Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left))
-            | Event::Touch(touch::Event::FingerPressed { .. }) => {
-                let mouse_over = cursor.is_over(layout.bounds());
+        let tap = &mut tree.state.downcast_mut::<State<Renderer::Paragraph>>().tap;
 
-                if mouse_over && let Some(on_toggle) = &self.on_toggle {
-                    shell.publish((on_toggle)(!self.is_checked));
-                    shell.capture_event();
-                }
+        if let Some(on_toggle) = &self.on_toggle {
+            if tap.press(event, cursor, layout.bounds(), shell) {
+                shell.publish((on_toggle)(!self.is_checked));
             }
-            _ => {}
+        } else {
+            // Forget a press made before the checkbox was disabled
+            *tap = Tap::default();
         }
 
         let current_status = {
@@ -450,9 +452,10 @@ where
         }
 
         let (label_layout, _) = children.next().unwrap();
-        let state = tree
+        let state = &tree
             .state
-            .downcast_ref::<text::paragraph::Plain<Renderer::Paragraph>>();
+            .downcast_ref::<State<Renderer::Paragraph>>()
+            .paragraph;
 
         crate::text::draw(
             renderer,
@@ -480,9 +483,10 @@ where
             return;
         }
 
-        let paragraph = tree
+        let paragraph = &mut tree
             .state
-            .downcast_mut::<text::paragraph::Plain<Renderer::Paragraph>>();
+            .downcast_mut::<State<Renderer::Paragraph>>()
+            .paragraph;
 
         let mut children = layout.iter(&tree.children);
         let (layout, _) = children.next().unwrap();
@@ -512,6 +516,12 @@ pub struct Icon {
     pub line_height: Option<text::LineHeight>,
     /// The shaping strategy of the icon.
     pub shaping: text::Shaping,
+}
+
+/// The state of a [`Checkbox`].
+struct State<P: text::Paragraph> {
+    paragraph: text::paragraph::Plain<P>,
+    tap: Tap,
 }
 
 /// The possible status of a [`Checkbox`].

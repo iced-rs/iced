@@ -62,13 +62,13 @@ use crate::core::layout;
 use crate::core::mouse;
 use crate::core::renderer;
 use crate::core::text;
-use crate::core::touch;
 use crate::core::widget;
 use crate::core::widget::tree::{self, Tree};
 use crate::core::window;
 use crate::core::{
     Background, Color, Event, Font, Layout, Length, Pixels, Rectangle, Shell, Size, Theme, Widget,
 };
+use crate::tap::Tap;
 
 /// A circular button representing a choice.
 ///
@@ -264,11 +264,14 @@ where
     Renderer: text::Renderer,
 {
     fn tag(&self) -> tree::Tag {
-        tree::Tag::of::<text::paragraph::Plain<Renderer::Paragraph>>()
+        tree::Tag::of::<State<Renderer::Paragraph>>()
     }
 
     fn state(&self) -> tree::State {
-        tree::State::new(text::paragraph::Plain::<Renderer::Paragraph>::default())
+        tree::State::new(State::<Renderer::Paragraph> {
+            paragraph: text::paragraph::Plain::default(),
+            tap: Tap::default(),
+        })
     }
 
     fn size(&self) -> Size<Length> {
@@ -289,9 +292,10 @@ where
 
         let radio = Size::new(self.size, self.size);
 
-        let state = tree
+        let state = &mut tree
             .state
-            .downcast_mut::<text::paragraph::Plain<Renderer::Paragraph>>();
+            .downcast_mut::<State<Renderer::Paragraph>>()
+            .paragraph;
 
         let label = widget::text::layout(
             state,
@@ -317,7 +321,7 @@ where
 
     fn update(
         &mut self,
-        _tree: &mut Tree,
+        tree: &mut Tree,
         event: &Event,
         layout: Layout,
         cursor: mouse::Cursor,
@@ -325,15 +329,13 @@ where
         shell: &mut Shell<'_, Message>,
         _viewport: &Rectangle,
     ) {
-        match event {
-            Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left))
-            | Event::Touch(touch::Event::FingerPressed { .. })
-                if cursor.is_over(layout.bounds()) =>
-            {
-                shell.publish(self.on_click.clone());
-                shell.capture_event();
-            }
-            _ => {}
+        if tree
+            .state
+            .downcast_mut::<State<Renderer::Paragraph>>()
+            .tap
+            .press(event, cursor, layout.bounds(), shell)
+        {
+            shell.publish(self.on_click.clone());
         }
 
         let current_status = {
@@ -391,9 +393,10 @@ where
             }),
         );
 
-        let state = tree
+        let state = &tree
             .state
-            .downcast_ref::<text::paragraph::Plain<Renderer::Paragraph>>();
+            .downcast_ref::<State<Renderer::Paragraph>>()
+            .paragraph;
 
         let (radio_layout, _) = children.next().unwrap();
         let bounds = radio_layout.bounds();
@@ -445,6 +448,12 @@ where
             viewport,
         );
     }
+}
+
+/// The state of a [`Radio`].
+struct State<P: text::Paragraph> {
+    paragraph: text::paragraph::Plain<P>,
+    tap: Tap,
 }
 
 /// The possible status of a [`Radio`] button.

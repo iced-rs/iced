@@ -7,6 +7,7 @@ use crate::core::mouse;
 use crate::core::shell;
 use crate::core::theme;
 use crate::core::time;
+use crate::core::touch;
 use crate::core::widget;
 use crate::core::window;
 use crate::core::{Event, Point, Settings, Size, SmolStr, Widget};
@@ -229,6 +230,57 @@ where
         statuses
     }
 
+    /// Simulates a finger pressing at the given position in the [`Simulator`].
+    ///
+    /// The mouse cursor follows the finger, as in a real shell.
+    pub fn press_finger(&mut self, position: impl Into<Point>) -> event::Status {
+        let position = position.into();
+        self.point_at(position);
+
+        self.touch(touch::Event::FingerPressed {
+            id: FINGER,
+            position,
+        })
+    }
+
+    /// Simulates the pressed finger moving to the given position in the
+    /// [`Simulator`].
+    pub fn move_finger(&mut self, position: impl Into<Point>) -> event::Status {
+        let position = position.into();
+        self.point_at(position);
+
+        self.touch(touch::Event::FingerMoved {
+            id: FINGER,
+            position,
+        })
+    }
+
+    /// Simulates the pressed finger lifting at its current position in the
+    /// [`Simulator`].
+    pub fn lift_finger(&mut self) -> event::Status {
+        let position = self.cursor.position().unwrap_or(Point::ORIGIN);
+
+        self.touch(touch::Event::FingerLifted {
+            id: FINGER,
+            position,
+        })
+    }
+
+    /// Simulates a tap (a finger press and lift) at the given position in the
+    /// [`Simulator`].
+    pub fn tap(&mut self, position: impl Into<Point>) -> event::Status {
+        let status = self.press_finger(position);
+
+        status.merge(self.lift_finger())
+    }
+
+    fn touch(&mut self, event: touch::Event) -> event::Status {
+        self.simulate([Event::Touch(event)])
+            .first()
+            .copied()
+            .unwrap_or(event::Status::Ignored)
+    }
+
     /// Draws the interface in the [`Simulator`] with the given theme.
     ///
     /// A `RedrawRequested` event is processed before drawing.
@@ -384,6 +436,9 @@ impl Snapshot {
         .with_extension(extension)
     }
 }
+
+/// The finger of the touch helpers of a [`Simulator`].
+const FINGER: touch::Finger = touch::Finger(0);
 
 /// Creates a new [`Simulator`].
 ///
