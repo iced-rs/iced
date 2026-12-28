@@ -194,7 +194,7 @@ where
         );
 
         if active_progress_length > 0.0 {
-            let bounds = if self.is_vertical {
+            let fill_bounds = if self.is_vertical {
                 Rectangle {
                     y: bounds.y + bounds.height - active_progress_length,
                     height: active_progress_length,
@@ -207,17 +207,19 @@ where
                 }
             };
 
-            renderer.fill_quad(
-                renderer::Quad {
-                    bounds,
-                    border: Border {
-                        color: Color::TRANSPARENT,
-                        ..style.border
+            renderer.with_layer(fill_bounds, |renderer| {
+                renderer.fill_quad(
+                    renderer::Quad {
+                        bounds,
+                        border: Border {
+                            color: Color::TRANSPARENT,
+                            ..style.border
+                        },
+                        ..renderer::Quad::default()
                     },
-                    ..renderer::Quad::default()
-                },
-                style.bar,
-            );
+                    style.bar,
+                );
+            });
         }
     }
 }
