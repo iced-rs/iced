@@ -457,11 +457,14 @@ impl editor::Editor for Editor {
                                 let mut change = change.clone();
                                 change.reverse();
 
+                                // The selection may point to text that is gone
+                                editor.set_selection(cosmic_text::Selection::None);
                                 let _ = editor.apply_change(&change);
                             }
                         }
                         Edit::Redo => {
                             if let Some(change) = internal.history.redo() {
+                                editor.set_selection(cosmic_text::Selection::None);
                                 let _ = editor.apply_change(change);
                             }
                         }
@@ -741,6 +744,8 @@ impl editor::Editor for Editor {
             };
 
             internal.editor.set_cursor(new_cursor);
+            internal.editor.set_selection(cosmic_text::Selection::None);
+            internal.history = History::new();
 
             shape_until_cursor(&mut internal.editor, &mut font_system.raw);
         });
