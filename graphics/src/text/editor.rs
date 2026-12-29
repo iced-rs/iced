@@ -744,6 +744,8 @@ impl editor::Editor for Editor {
             };
 
             internal.editor.set_cursor(new_cursor);
+            internal.editor.set_selection(cosmic_text::Selection::None);
+            internal.history = History::new();
 
             shape_until_cursor(&mut internal.editor, &mut font_system.raw);
         });
