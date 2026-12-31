@@ -101,8 +101,11 @@ impl Limits {
                         self.infinite.width = false;
                     }
                     length::Bounds::Both { min, max } => {
-                        self.min.width = min.min(self.max.width).max(self.min.width);
-                        self.max.width = max.min(self.max.width).max(self.min.width);
+                        let available = self.bounds().width;
+
+                        self.min.width = min.min(available).max(self.min.width);
+                        self.max.width = max.min(available).max(self.min.width);
+                        self.infinite.width = false;
                     }
                 }
 
@@ -164,8 +167,11 @@ impl Limits {
                         self.infinite.height = false;
                     }
                     length::Bounds::Both { min, max } => {
-                        self.min.height = min.min(self.max.height).max(self.min.height);
-                        self.max.height = max.min(self.max.height).max(self.min.height);
+                        let available = self.bounds().height;
+
+                        self.min.height = min.min(available).max(self.min.height);
+                        self.max.height = max.min(available).max(self.min.height);
+                        self.infinite.height = false;
                     }
                 }
 

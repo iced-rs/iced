@@ -1,9 +1,10 @@
 //! Layout tests with the built-in widgets.
-use iced_widget::core::Length::{Fill, FillPortion};
+use iced_widget::core::Length::{Fill, FillPortion, Shrink};
 use iced_widget::core::layout;
 use iced_widget::core::widget::{self, Widget};
 use iced_widget::core::{Never, Pixels, Size, Theme};
-use iced_widget::{column, row, space};
+use iced_widget::scrollable::{Direction, Scrollbar};
+use iced_widget::{column, row, scrollable, space};
 
 const DEFAULT_LIMITS: layout::Limits = layout::Limits::new(
     Size::ZERO,
@@ -382,6 +383,36 @@ fn layout_fill_min_max_takes_leftover_space() {
                 node((424, 0), (300, 50), []),
                 node((724, 0), (300, 50), []),
             ],
+        ),
+    );
+}
+
+#[test]
+fn layout_shrink_min_max_scrollable() {
+    // The scrollable does not limit its contents, so both bounds must apply as is;
+    // even if they are larger than the viewport.
+    let bounded = |content: u32| {
+        column![space().width(content).height(content)]
+            .width(Shrink.min(1100).max(1200))
+            .height(Shrink.min(800).max(900))
+    };
+
+    assert_layout_eq(
+        scrollable(column![bounded(10), bounded(2000)]).direction(Direction::Both {
+            vertical: Scrollbar::default(),
+            horizontal: Scrollbar::default(),
+        }),
+        node(
+            (0, 0),
+            (1024, 768),
+            [node(
+                (0, 0),
+                (1200, 1700),
+                [
+                    node((0, 0), (1100, 800), [node((0, 0), (10, 10), [])]),
+                    node((0, 800), (1200, 900), [node((0, 0), (1200, 900), [])]),
+                ],
+            )],
         ),
     );
 }
