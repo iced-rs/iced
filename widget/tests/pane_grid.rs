@@ -77,6 +77,55 @@ fn panes_are_laid_out_and_found() {
 }
 
 #[test]
+fn padded_title_bar_uses_compact_controls_when_space_is_short() {
+    fn padded_controls(panes: &pane_grid::State<()>) -> impl Widget<Message> {
+        pane_grid::PaneGrid::new(panes, |_, _, _| {
+            pane_grid::Content::new(text("Body")).title_bar(
+                pane_grid::TitleBar::new(text("Title"))
+                    .padding(10)
+                    .controls(pane_grid::Controls::dynamic(
+                        text("Full controls"),
+                        text("Compact"),
+                    )),
+            )
+        })
+    }
+
+    let (panes, _) = pane_grid::State::new(());
+
+    // Measure the natural widths of the title and the full controls
+    let mut wide = Simulator::with_size(
+        core::Settings::default(),
+        Size::new(1000.0, 200.0),
+        padded_controls(&panes),
+    );
+    let title_width = wide.find("Title").expect("find title").bounds().width;
+    let full_width = wide
+        .find("Full controls")
+        .expect("find full controls")
+        .bounds()
+        .width;
+
+    // A width where the padded inner width (width - 20) is smaller than
+    // title + full controls, but the unpadded width is still larger.
+    let width = title_width + full_width + 10.0;
+    let mut narrow = Simulator::with_size(
+        core::Settings::default(),
+        Size::new(width, 200.0),
+        padded_controls(&panes),
+    );
+
+    assert!(
+        narrow.find("Compact").is_ok(),
+        "compact controls should be shown when the padded title bar is too narrow"
+    );
+    assert!(
+        narrow.find("Full controls").is_err(),
+        "full controls should not be operated when the compact variant is active"
+    );
+}
+
+#[test]
 fn clicking_a_pane_publishes_the_on_click_message() {
     let (panes, .., second) = new_panes();
     let mut simulator = Simulator::new(view(&panes));
