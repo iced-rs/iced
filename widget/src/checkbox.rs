@@ -485,14 +485,14 @@ where
             .downcast_mut::<text::paragraph::Plain<Renderer::Paragraph>>();
 
         let mut children = layout.iter(&tree.children);
-        let (layout, _) = children.next().unwrap();
+        let (label_layout, _) = children.nth(1).unwrap();
 
         operation.text(
             None,
-            layout.bounds(),
+            label_layout.bounds(),
             &mut widget::text::Operand {
                 paragraph,
-                layout,
+                layout: label_layout,
                 selectable: true,
             },
         );
