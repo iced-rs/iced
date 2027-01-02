@@ -46,6 +46,19 @@ pub struct Cache {
 
 type ColorFilter = Option<[u8; 4]>;
 
+fn apply_color_filter(rgba: &mut [u8], color: [u8; 4]) {
+    let (chunks, _) = rgba.as_chunks_mut::<4>();
+
+    for [r, g, b, a] in chunks {
+        if *a > 0 {
+            *r = color[0];
+            *g = color[1];
+            *b = color[2];
+            *a = ((u16::from(*a) * u16::from(color[3]) + 127) / 255) as u8;
+        }
+    }
+}
+
 impl Cache {
     /// Load svg
     pub fn load(&mut self, handle: &svg::Handle) -> &Svg {
@@ -158,15 +171,7 @@ impl Cache {
                 let mut rgba = img.take();
 
                 if let Some(color) = color {
-                    let (chunks, _) = rgba.as_chunks_mut::<4>();
-
-                    for [r, g, b, a] in chunks {
-                        if *a > 0 {
-                            *r = color[0];
-                            *g = color[1];
-                            *b = color[2];
-                        }
-                    }
+                    apply_color_filter(&mut rgba, color);
                 }
 
                 let allocation =
@@ -216,5 +221,19 @@ impl std::fmt::Debug for Svg {
             Svg::Loaded(_) => write!(f, "Svg::Loaded"),
             Svg::NotFound => write!(f, "Svg::NotFound"),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::apply_color_filter;
+
+    #[test]
+    fn color_filter_alpha_is_applied() {
+        let mut rgba = [0, 0, 0, 255, 0, 0, 0, 128, 0, 0, 0, 0];
+
+        apply_color_filter(&mut rgba, [255, 255, 0, 51]);
+
+        assert_eq!(rgba, [255, 255, 0, 51, 255, 255, 0, 26, 0, 0, 0, 0]);
     }
 }

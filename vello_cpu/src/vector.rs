@@ -97,6 +97,16 @@ impl Pipeline {
     }
 }
 
+fn apply_color_filter(pixels: &mut [vello_cpu::color::PremulRgba8], [r, g, b, a]: [u8; 4]) {
+    for pixel in pixels {
+        let alpha = f32::from(pixel.a) * f32::from(a) / (255.0 * 255.0);
+
+        *pixel = crate::into_color(Color::from_rgba8(r, g, b, alpha))
+            .premultiply()
+            .to_rgba8();
+    }
+}
+
 #[derive(Default)]
 struct Cache {
     trees: FxHashMap<u64, Option<resvg::usvg::Tree>>,
@@ -220,14 +230,8 @@ impl Cache {
                 log::warn!("SVG rendering for {handle:?} panicked: {error:?}");
             }
 
-            if let Some([r, g, b, _]) = key.color {
-                // Apply color filter
-                for pixel in image.data_mut() {
-                    *pixel =
-                        crate::into_color(Color::from_rgba8(r, g, b, f32::from(pixel.a) / 255.0))
-                            .premultiply()
-                            .to_rgba8();
-                }
+            if let Some(color) = key.color {
+                apply_color_filter(image.data_mut(), color);
             } else {
                 // Swap R and B channels for `softbuffer` presentation
                 for vello_cpu::color::PremulRgba8 { r, b, .. } in image.data_mut() {
@@ -258,5 +262,29 @@ impl std::fmt::Debug for Cache {
             .field("rasters", &self.rasters)
             .field("raster_hits", &self.raster_hits)
             .finish_non_exhaustive()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn color_filter_alpha_is_applied() {
+        let handle = Handle::from_memory(
+            br#"<svg xmlns="http://www.w3.org/2000/svg" width="2" height="2" viewBox="0 0 2 2"><rect width="2" height="2" fill="black"/></svg>"#
+                .as_slice(),
+        );
+        let mut cache = Cache::default();
+
+        let raster = cache
+            .draw(
+                &handle,
+                Some(Color::from_rgba(1.0, 1.0, 0.0, 0.2)),
+                Size::new(2, 2),
+            )
+            .expect("SVG should rasterize");
+
+        assert_eq!(raster.data()[0].a, 51);
     }
 }
